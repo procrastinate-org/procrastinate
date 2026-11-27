@@ -53,6 +53,17 @@ def test_wrap_exceptions_integrity_error_not_unique(mocker):
         func()
 
 
+def test_wrap_exceptions_operational_error():
+    @sqlalchemy_psycopg2_connector.wrap_exceptions()
+    def func():
+        raise sqlalchemy.exc.OperationalError(
+            statement="SELECT 1", params={}, orig=psycopg2.OperationalError()
+        )
+
+    with pytest.raises(exceptions.OperationalError):
+        func()
+
+
 def test_wrap_exceptions_success():
     @sqlalchemy_psycopg2_connector.wrap_exceptions()
     def func(a, b):

@@ -35,6 +35,8 @@ async def wrap_exceptions() -> AsyncGenerator[None, None]:
         raise exceptions.UniqueViolation.from_detail(
             exc.diag.message_detail, constraint_name=exc.diag.constraint_name
         ) from exc
+    except psycopg2.OperationalError as exc:
+        raise exceptions.OperationalError from exc
     except psycopg2.Error as exc:
         raise exceptions.ConnectorException from exc
 
@@ -69,7 +71,7 @@ def wrap_query_exceptions(coro: T) -> T:
                     final_exc = exc
                     continue
                 raise
-        raise exceptions.ConnectorException(
+        raise exceptions.OperationalError(
             f"Could not get a valid connection after {max_tries} tries"
         ) from final_exc
 

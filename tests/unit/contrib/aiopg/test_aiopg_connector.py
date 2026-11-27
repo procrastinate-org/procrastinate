@@ -40,6 +40,8 @@ async def test_adapt_pool_args_on_connect(mocker):
     [
         (psycopg2.errors.UniqueViolation, exceptions.UniqueViolation),
         (psycopg2.errors.DatabaseError, exceptions.ConnectorException),
+        (psycopg2.errors.OperationalError, exceptions.OperationalError),
+        (psycopg2.errors.AdminShutdown, exceptions.OperationalError),
     ],
 )
 async def test_wrap_exceptions_wraps(exc_type, expected_type):
@@ -83,7 +85,7 @@ async def test_wrap_query_exceptions_reached_max_tries(
     connector = mocker.Mock(_pool=mocker.Mock(maxsize=maxsize))
     coro = corofunc(connector)
 
-    with pytest.raises(exceptions.ConnectorException) as excinfo:
+    with pytest.raises(exceptions.OperationalError) as excinfo:
         await coro
 
     assert len(called) == expected_calls_count

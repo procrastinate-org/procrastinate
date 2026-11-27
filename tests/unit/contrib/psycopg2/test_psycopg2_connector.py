@@ -16,6 +16,18 @@ def test_wrap_exceptions_wraps():
         func()
 
 
+@pytest.mark.parametrize(
+    "exc_type", [psycopg2.OperationalError, psycopg2.errors.AdminShutdown]
+)
+def test_wrap_exceptions_operational_error(exc_type):
+    @psycopg2_connector.wrap_exceptions()
+    def func():
+        raise exc_type
+
+    with pytest.raises(exceptions.OperationalError):
+        func()
+
+
 def test_wrap_exceptions_success():
     @psycopg2_connector.wrap_exceptions()
     def func(a, b):
@@ -35,7 +47,7 @@ def test_wrap_query_exceptions_reached_max_tries(mocker, pool_args, called_count
 
     connector = mocker.Mock(_pool=mocker.Mock(**pool_args))
 
-    with pytest.raises(exceptions.ConnectorException) as excinfo:
+    with pytest.raises(exceptions.OperationalError) as excinfo:
         func(connector)
 
     assert len(called) == called_count
