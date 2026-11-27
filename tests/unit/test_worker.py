@@ -286,6 +286,40 @@ async def test_worker_stops_while_waiting_for_database(
     await wait_or_fail(run_task)
 
 
+async def test_worker_stopped_during_database_outage_skips_unregister(
+    app: App, mocker: MockerFixture, caplog
+):
+    mocker.patch("procrastinate.worker.DATABASE_RETRY_MIN_DELAY", 3600)
+
+    async def failing_fetch_job(**kwargs):
+        raise exceptions.OperationalError
+
+    async def failing_unregister_worker(worker_id):
+        raise exceptions.OperationalError
+
+    mocker.patch.object(app.job_manager, "fetch_job", failing_fetch_job)
+    mocker.patch.object(app.job_manager, "unregister_worker", failing_unregister_worker)
+    worker = Worker(app, wait=True, install_signal_handlers=False)
+    run_task = await start_worker(worker)
+    await wait_for(
+        lambda: any(
+            getattr(record, "action", None) == "fetch_job_database_error"
+            for record in caplog.records
+        )
+    )
+
+    worker.stop()
+    # The worker stops cleanly; its stale heartbeat gets it pruned later.
+    await wait_or_fail(run_task)
+
+    connector = cast(InMemoryConnector, app.connector)
+    assert list(connector.workers) != []
+    assert any(
+        getattr(record, "action", None) == "skip_unregister_worker"
+        for record in caplog.records
+    )
+
+
 async def test_worker_without_wait_does_not_retry_database_error(
     app: App, mocker: MockerFixture
 ):

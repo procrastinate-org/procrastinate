@@ -735,10 +735,25 @@ class Worker:
                 ),
             )
         else:
-            await self.app.job_manager.unregister_worker(self.worker_id)
-            logger.debug(
-                f"Unregistered finished worker {self.worker_id} from the database"
-            )
+            try:
+                await self.app.job_manager.unregister_worker(self.worker_id)
+            except exceptions.OperationalError as exc:
+                self.logger.warning(
+                    "Could not unregister the worker, the database seems "
+                    "unreachable. It will be pruned once its heartbeat is stale",
+                    extra=self._log_extra(
+                        action="skip_unregister_worker",
+                        queues=self.queues,
+                        context=None,
+                        job_result=None,
+                        exception=str(exc.__cause__ or exc),
+                    ),
+                    exc_info=exc,
+                )
+            else:
+                logger.debug(
+                    f"Unregistered finished worker {self.worker_id} from the database"
+                )
         self.worker_id = None
 
         self.logger.info(
