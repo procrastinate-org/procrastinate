@@ -29,6 +29,21 @@ WORKER_CONCURRENCY = 1  # maximum number of parallel jobs
 FETCH_JOB_POLLING_INTERVAL = 5.0  # seconds
 ABORT_JOB_POLLING_INTERVAL = 5.0  # seconds
 STOP_FETCH_JOB_TIMEOUT = 10.0  # seconds
+# Delays between retries while the database is unreachable: doubling from the
+# minimum, up to the maximum.
+DATABASE_RETRY_MIN_DELAY = 1.0  # seconds
+DATABASE_RETRY_MAX_DELAY = 30.0  # seconds
+
+
+def database_retry_delay(attempt: int) -> float:
+    """
+    Return how long to wait before retrying after the ``attempt``-th
+    consecutive failure to reach the database.
+    """
+    # Capping the exponent keeps the float multiplication from overflowing
+    # during a long outage.
+    delay = DATABASE_RETRY_MIN_DELAY * 2 ** min(attempt - 1, 32)
+    return min(delay, DATABASE_RETRY_MAX_DELAY)
 
 
 class Worker:
@@ -443,6 +458,50 @@ class Worker:
 
             job_task.add_done_callback(on_job_complete)
 
+    async def _fetch_and_process_jobs_or_wait_for_database(self):
+        """
+        Like `_fetch_and_process_jobs`, but if the database can't be reached,
+        wait for it to come back instead of stopping the worker. A worker
+        that doesn't wait for jobs reports the error instead.
+        """
+        attempt = 0
+        while not self._stop_event.is_set():
+            try:
+                await self._fetch_and_process_jobs()
+            except exceptions.OperationalError as exc:
+                if not self.wait:
+                    raise
+                attempt += 1
+                delay = database_retry_delay(attempt)
+                self.logger.warning(
+                    f"Could not fetch jobs, the database seems unreachable. "
+                    f"Retrying in {delay:.1f}s",
+                    extra=self._log_extra(
+                        action="fetch_job_database_error",
+                        context=None,
+                        job_result=None,
+                        attempt=attempt,
+                        exception=str(exc.__cause__ or exc),
+                    ),
+                    exc_info=exc,
+                )
+                await utils.wait_any(asyncio.sleep(delay), self._stop_event.wait())
+                continue
+
+            # A stop request can also end the call: that says nothing about
+            # the database.
+            if attempt and not self._stop_event.is_set():
+                self.logger.info(
+                    "Database is reachable again, resuming fetching jobs",
+                    extra=self._log_extra(
+                        action="fetch_job_database_recovered",
+                        context=None,
+                        job_result=None,
+                        attempt=attempt,
+                    ),
+                )
+            return
+
     async def _fetch_job(self) -> jobs.Job | None:
         assert self.worker_id is not None
         fetch_task = asyncio.create_task(
@@ -756,7 +815,7 @@ class Worker:
 
         try:
             with context:
-                await self._fetch_and_process_jobs()
+                await self._fetch_and_process_jobs_or_wait_for_database()
                 if not self.wait:
                     self.logger.info(
                         "No job found. Stopping worker because wait=False",
@@ -776,7 +835,7 @@ class Worker:
                         asyncio.sleep(self.fetch_job_polling_interval),
                         self._stop_event.wait(),
                     )
-                    await self._fetch_and_process_jobs()
+                    await self._fetch_and_process_jobs_or_wait_for_database()
         finally:
             if not side_tasks_monitor.done():
                 side_tasks_monitor.cancel()
