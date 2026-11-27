@@ -5,7 +5,7 @@ import contextlib
 import inspect
 import logging
 import time
-from collections.abc import Iterable
+from collections.abc import Awaitable, Callable, Iterable
 from typing import Any
 
 from procrastinate import (
@@ -145,7 +145,8 @@ class Worker:
             registry=self.app.periodic_registry,
             **self.app.periodic_defaults,
         )
-        return await deferrer.worker()
+        # Restarting the same deferrer keeps track of what it already deferred.
+        return await self._restart_on_database_error("deferrer", deferrer.worker)
 
     def find_task(self, task_name: str) -> tasks.Task[Any, Any, Any]:
         try:
@@ -753,6 +754,41 @@ class Worker:
 
         await asyncio.gather(*self._running_jobs, return_exceptions=True)
 
+    async def _restart_on_database_error(
+        self, name: str, side_task: Callable[[], Awaitable[None]]
+    ) -> None:
+        """
+        Run a side task. If it fails because the database can't be reached,
+        restart it once the retry delay elapsed instead of letting the
+        failure stop the worker. Other errors are raised as usual.
+        """
+        attempt = 0
+        while True:
+            started_at = time.monotonic()
+            try:
+                return await side_task()
+            except exceptions.OperationalError as exc:
+                if time.monotonic() - started_at >= DATABASE_RETRY_MAX_DELAY:
+                    # It ran fine for a while: this is a new outage, so
+                    # start over with a short delay.
+                    attempt = 0
+                attempt += 1
+                delay = database_retry_delay(attempt)
+                self.logger.warning(
+                    f"Side task {name} could not reach the database. "
+                    f"Restarting it in {delay:.1f}s",
+                    extra=self._log_extra(
+                        action="side_task_database_error",
+                        context=None,
+                        job_result=None,
+                        task_name=name,
+                        attempt=attempt,
+                        exception=str(exc.__cause__ or exc),
+                    ),
+                    exc_info=exc,
+                )
+                await asyncio.sleep(delay)
+
     def _start_side_tasks(self) -> list[asyncio.Task[Any]]:
         """Start side tasks such as periodic deferrer and notification listener"""
         side_tasks = [
@@ -761,9 +797,13 @@ class Worker:
             asyncio.create_task(self._poll_jobs_to_abort(), name="poll_jobs_to_abort"),
         ]
         if self.listen_notify:
-            listener_coro = self.app.job_manager.listen_for_jobs(
-                on_notification=self._handle_notification,
-                queues=self.queues,
+            # While the listener is down, jobs are still found by polling.
+            listener_coro = self._restart_on_database_error(
+                "listener",
+                lambda: self.app.job_manager.listen_for_jobs(
+                    on_notification=self._handle_notification,
+                    queues=self.queues,
+                ),
             )
             side_tasks.append(asyncio.create_task(listener_coro, name="listener"))
         return side_tasks
