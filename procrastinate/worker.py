@@ -590,7 +590,23 @@ class Worker:
 
             logger.debug(f"Updating heartbeat of worker {self.worker_id}")
             assert self.worker_id is not None
-            await self.app.job_manager.update_heartbeat(self.worker_id)
+            try:
+                await self.app.job_manager.update_heartbeat(self.worker_id)
+            except exceptions.OperationalError as exc:
+                # The next heartbeat is the retry. Meanwhile, running jobs keep
+                # running, and if the database stays unreachable long enough,
+                # this worker is considered stalled, as it should be.
+                self.logger.warning(
+                    "Could not update the worker heartbeat, the database seems "
+                    f"unreachable. Retrying in {self.update_heartbeat_interval}s",
+                    extra=self._log_extra(
+                        action="update_heartbeat_database_error",
+                        context=None,
+                        job_result=None,
+                        exception=str(exc.__cause__ or exc),
+                    ),
+                    exc_info=exc,
+                )
 
     async def _poll_jobs_to_abort(self):
         while True:

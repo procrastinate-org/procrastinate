@@ -1374,6 +1374,39 @@ async def test_heartbeat_continues_during_graceful_shutdown(app: App, caplog):
     assert connector.workers == {}
 
 
+async def test_heartbeat_continues_after_database_error(
+    app: App, mocker: MockerFixture, caplog
+):
+    connector = cast(InMemoryConnector, app.connector)
+    update_heartbeat = app.job_manager.update_heartbeat
+    failures = 2
+
+    async def flaky_update_heartbeat(worker_id):
+        nonlocal failures
+        if failures:
+            failures -= 1
+            raise exceptions.OperationalError
+        await update_heartbeat(worker_id)
+
+    mocker.patch.object(app.job_manager, "update_heartbeat", flaky_update_heartbeat)
+    worker = Worker(app, update_heartbeat_interval=0.01, install_signal_handlers=False)
+    run_task = await start_worker(worker)
+    await wait_for(lambda: worker.worker_id is not None)
+    worker_id = worker.worker_id
+    assert worker_id is not None
+    registered_heartbeat = connector.workers[worker_id]
+
+    await wait_for(lambda: connector.workers[worker_id] > registered_heartbeat)
+    assert not run_task.done()
+
+    worker.stop()
+    await wait_or_fail(run_task)
+
+    actions = [getattr(record, "action", None) for record in caplog.records]
+    assert actions.count("update_heartbeat_database_error") == 2
+    assert "side_task_failed" not in actions
+
+
 async def test_job_receives_worker_id(app: App):
     job_started_event = asyncio.Event()
     complete_job_event = asyncio.Event()
