@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import datetime
+import gc
 import logging
 import signal
 import threading
@@ -262,6 +263,33 @@ async def test_worker_keeps_fetching_after_database_error(
     actions = [getattr(record, "action", None) for record in caplog.records]
     assert actions.count("fetch_job_database_error") == 2
     assert actions.count("fetch_job_database_recovered") == 1
+
+
+async def test_failed_fetch_does_not_leave_unretrieved_exception(
+    app: App, mocker: MockerFixture
+):
+    unhandled = []
+    loop = asyncio.get_running_loop()
+    previous_handler = loop.get_exception_handler()
+    loop.set_exception_handler(lambda loop, context: unhandled.append(context))
+    try:
+
+        async def failing_fetch_job(**kwargs):
+            raise exceptions.OperationalError
+
+        mocker.patch.object(app.job_manager, "fetch_job", failing_fetch_job)
+        worker = Worker(app, install_signal_handlers=False)
+        worker.worker_id = 1
+
+        with pytest.raises(exceptions.OperationalError):
+            await worker._fetch_job()
+        # asyncio reports unretrieved exceptions when the future is collected.
+        gc.collect()
+        await asyncio.sleep(0)
+    finally:
+        loop.set_exception_handler(previous_handler)
+
+    assert unhandled == []
 
 
 async def test_worker_stops_while_waiting_for_database(

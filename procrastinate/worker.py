@@ -511,7 +511,11 @@ class Worker:
             ),
             name="fetch_job",
         )
-        await utils.wait_any(asyncio.shield(fetch_task), self._stop_event.wait())
+        shielded_fetch = asyncio.shield(fetch_task)
+        # The error, if any, is raised from fetch_task below: mark it retrieved
+        # here too, or asyncio logs it as never retrieved.
+        shielded_fetch.add_done_callback(lambda fut: fut.cancelled() or fut.exception())
+        await utils.wait_any(shielded_fetch, self._stop_event.wait())
         if not fetch_task.done():
             # A fetch blocked on a half-open connection never returns, and would
             # keep the worker from ever seeing the stop request.
