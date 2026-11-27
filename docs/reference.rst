@@ -89,7 +89,8 @@ Exceptions
 
 .. automodule:: procrastinate.exceptions
     :members: ProcrastinateException, LoadFromPathError,
-              ConnectorException, AlreadyEnqueued, AppNotOpen, TaskNotFound,
+              ConnectorException, OperationalError, AlreadyEnqueued, AppNotOpen,
+              TaskNotFound,
               UnboundTaskError, JobAborted, MiddlewareKindMismatch,
               InvalidCronExpression
 

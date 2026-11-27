@@ -265,6 +265,19 @@ However, when `listen_notify=False` or the abort notification was missed, `abort
 
 Note that the worker will only poll the database for abort requests when at least one job is running.
 
+### When the database is unreachable
+
+A worker waiting for jobs keeps running while the database is unreachable, for
+instance during a failover or a maintenance window. When fetching jobs, updating its
+heartbeat, listening for notifications or deferring periodic tasks fails with
+{py:class}`procrastinate.exceptions.OperationalError` (a lost connection, a connection
+pool timeout, the server shutting down...), the worker logs a warning and tries again
+after a delay growing from 1 second to 30 seconds. Jobs already running keep running.
+
+If the outage outlasts the stalled worker timeout, other workers may consider this one
+stalled (see {doc}`howto/production/retry_stalled_jobs`). Any other database error,
+as well as any database error in a worker running with `wait=False`, stops the worker.
+
 ## Procrastinate's usage of PostgreSQL functions and procedures
 
 For critical requests, we tend to using PostgreSQL procedures where we could do the same
