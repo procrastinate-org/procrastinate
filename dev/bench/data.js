@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795565543483,
+  "lastUpdate": 1796003754905,
   "repoUrl": "https://github.com/procrastinate-org/procrastinate",
   "entries": {
     "Procrastinate Benchmarks": [
@@ -17964,6 +17964,86 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.19001321225621148",
             "extra": "mean: 1.9523146820000192 sec\nrounds: 5"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "29139614+renovate[bot]@users.noreply.github.com",
+            "name": "renovate[bot]",
+            "username": "renovate[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "de0a2c0d270a0005d03161094267216fb41600fd",
+          "message": "Lock file maintenance (#1696)\n\nLock file maintenance",
+          "timestamp": "2026-11-30T01:52:15Z",
+          "tree_id": "78da546e1714c2d0a33564959816d364a2c0b67b",
+          "url": "https://github.com/procrastinate-org/procrastinate/commit/de0a2c0d270a0005d03161094267216fb41600fd"
+        },
+        "date": 1796003754035,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "tests/benchmarks/test_benchmark_async.py::test_benchmark_1000_async_jobs[psycopg_connector]",
+            "value": 0.24825600623581862,
+            "unit": "iter/sec",
+            "range": "stddev: 0.9283868567014482",
+            "extra": "mean: 4.028099924600008 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmarks/test_benchmark_async.py::test_benchmark_1000_async_jobs[aiopg_connector]",
+            "value": 0.4917993612728057,
+            "unit": "iter/sec",
+            "range": "stddev: 0.20582249074105322",
+            "extra": "mean: 2.0333495298 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmarks/test_benchmark_async.py::test_benchmark_1000_async_batch_jobs[psycopg_connector]",
+            "value": 0.40698065649582893,
+            "unit": "iter/sec",
+            "range": "stddev: 0.3131684791605936",
+            "extra": "mean: 2.457119236600005 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmarks/test_benchmark_async.py::test_benchmark_1000_async_batch_jobs[aiopg_connector]",
+            "value": 0.638526347229541,
+            "unit": "iter/sec",
+            "range": "stddev: 0.36894201826423506",
+            "extra": "mean: 1.566106088400005 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmarks/test_benchmark_sync.py::test_benchmark_1000_sync_jobs[sync_psycopg_connector]",
+            "value": 0.27941699326267455,
+            "unit": "iter/sec",
+            "range": "stddev: 0.21527175104064317",
+            "extra": "mean: 3.5788803977999977 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmarks/test_benchmark_sync.py::test_benchmark_1000_sync_jobs[psycopg2_connector]",
+            "value": 0.30994569608271705,
+            "unit": "iter/sec",
+            "range": "stddev: 0.343754974888731",
+            "extra": "mean: 3.2263716278000003 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmarks/test_benchmark_sync.py::test_benchmark_1000_sync_batch_jobs[sync_psycopg_connector]",
+            "value": 0.3214249418338442,
+            "unit": "iter/sec",
+            "range": "stddev: 0.36464364964517476",
+            "extra": "mean: 3.111146242399991 sec\nrounds: 5"
+          },
+          {
+            "name": "tests/benchmarks/test_benchmark_sync.py::test_benchmark_1000_sync_batch_jobs[psycopg2_connector]",
+            "value": 0.3181464767936769,
+            "unit": "iter/sec",
+            "range": "stddev: 0.10801674937952063",
+            "extra": "mean: 3.1432062679999944 sec\nrounds: 5"
           }
         ]
       }
