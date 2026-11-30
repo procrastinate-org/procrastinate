@@ -176,6 +176,27 @@ async def test_log_level_option(
     assert captured_log_level == expected_level
 
 
+@pytest.mark.parametrize(
+    "envvar, value, dest, expected",
+    [
+        ("PROCRASTINATE_WORKER_WAIT", "0", "wait", False),
+        ("PROCRASTINATE_WORKER_LISTEN_NOTIFY", "false", "listen_notify", False),
+        (
+            "PROCRASTINATE_WORKER_SHUTDOWN_GRACEFUL_TIMEOUT",
+            "0",
+            "shutdown_graceful_timeout",
+            0.0,
+        ),
+    ],
+)
+def test_falsy_env_vars(monkeypatch, envvar, value, dest, expected):
+    monkeypatch.setenv(envvar, value)
+    parser = cli.create_parser()
+    cli.add_arguments(parser, include_app=False)
+
+    assert vars(parser.parse_args(["worker"]))[dest] == expected
+
+
 async def test_log_level_and_verbose_mutually_exclusive(monkeypatch):
     """Test that --log-level and --verbose are mutually exclusive."""
     monkeypatch.delenv("PROCRASTINATE_LOG_LEVEL", raising=False)
