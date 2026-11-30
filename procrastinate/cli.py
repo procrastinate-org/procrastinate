@@ -201,7 +201,8 @@ def add_argument(
         if env_var_default not in ["", None, argparse.SUPPRESS] and envvar_type:
             env_var_default = envvar_type(env_var_default)
 
-        if env_var_default:
+        # False and 0 are values too: PROCRASTINATE_WORKER_WAIT=0
+        if env_var_default not in (None, ""):
             kwargs["default"] = env_var_default
 
         kwargs["help"] = (
