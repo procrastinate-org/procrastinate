@@ -789,6 +789,8 @@ class Worker:
             try:
                 return await side_task()
             except exceptions.OperationalError as exc:
+                if not self.wait:
+                    raise
                 if time.monotonic() - started_at >= DATABASE_RETRY_MAX_DELAY:
                     # It ran fine for a while: this is a new outage, so
                     # start over with a short delay.

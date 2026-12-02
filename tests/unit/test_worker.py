@@ -1627,6 +1627,21 @@ async def test_periodic_deferrer_restarted_after_database_error(
     await wait_or_fail(run_task)
 
 
+async def test_side_task_database_error_is_raised_when_not_waiting(app: App):
+    calls = 0
+
+    async def side_task():
+        nonlocal calls
+        calls += 1
+        raise exceptions.OperationalError
+
+    worker = Worker(app, wait=False, install_signal_handlers=False)
+
+    with pytest.raises(exceptions.OperationalError):
+        await wait_or_fail(worker._restart_on_database_error("side_task", side_task))
+    assert calls == 1
+
+
 async def test_side_task_retry_delay_resets_after_side_task_ran_for_a_while(
     app: App, mocker: MockerFixture
 ):
