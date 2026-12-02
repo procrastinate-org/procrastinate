@@ -1469,6 +1469,22 @@ async def test_heartbeat_continues_after_database_error(
     assert "side_task_failed" not in actions
 
 
+async def test_heartbeat_database_error_is_raised_when_not_waiting(
+    app: App, mocker: MockerFixture
+):
+    async def failing_update_heartbeat(worker_id):
+        raise exceptions.OperationalError
+
+    mocker.patch.object(app.job_manager, "update_heartbeat", failing_update_heartbeat)
+    worker = Worker(
+        app, wait=False, update_heartbeat_interval=0.001, install_signal_handlers=False
+    )
+    worker.worker_id = 1
+
+    with pytest.raises(exceptions.OperationalError):
+        await wait_or_fail(worker._update_heartbeat())
+
+
 async def test_job_receives_worker_id(app: App):
     job_started_event = asyncio.Event()
     complete_job_event = asyncio.Event()

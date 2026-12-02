@@ -598,6 +598,8 @@ class Worker:
             try:
                 await self.app.job_manager.update_heartbeat(self.worker_id)
             except exceptions.OperationalError as exc:
+                if not self.wait:
+                    raise
                 # The next heartbeat is the retry. Meanwhile, running jobs keep
                 # running, and if the database stays unreachable long enough,
                 # this worker is considered stalled, as it should be.
