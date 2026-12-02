@@ -324,6 +324,48 @@ async def test_defer_jobs(periodic_deferrer, task, connector, caplog):
     assert [r.action for r in caplog.records] == ["periodic_task_deferred"]
 
 
+async def test_defer_jobs_failed_occurrence_is_selected_again(
+    periodic_deferrer, cron_task, task, app, mocker
+):
+    cron_task(cron="* * * * *")
+    at = 3600 * 24 - 1
+    scheduled = 3600 * 24 - 60
+    defer_periodic_job = mocker.patch.object(
+        app.job_manager,
+        "defer_periodic_job",
+        side_effect=[exceptions.OperationalError(), 1],
+    )
+
+    with pytest.raises(exceptions.OperationalError):
+        await periodic_deferrer.defer_jobs(periodic_deferrer.get_previous_tasks(at=at))
+    # The occurrence was not deferred: it must stay eligible.
+    assert periodic_deferrer.last_defers == {}
+
+    await periodic_deferrer.defer_jobs(periodic_deferrer.get_previous_tasks(at=at))
+
+    assert [
+        call.kwargs["defer_timestamp"] for call in defer_periodic_job.call_args_list
+    ] == [scheduled, scheduled]
+    assert periodic_deferrer.last_defers == {(task.name, ""): scheduled}
+
+
+async def test_defer_jobs_records_occurrences_that_cannot_be_enqueued(
+    periodic_deferrer, cron_task, task, app, mocker
+):
+    cron_task(cron="* * * * *")
+    mocker.patch.object(
+        app.job_manager,
+        "defer_periodic_job",
+        side_effect=exceptions.AlreadyEnqueued(),
+    )
+
+    await periodic_deferrer.defer_jobs(
+        periodic_deferrer.get_previous_tasks(at=3600 * 24 - 1)
+    )
+
+    assert periodic_deferrer.last_defers == {(task.name, ""): 3600 * 24 - 60}
+
+
 async def test_defer_jobs_different_periodic_id(
     periodic_deferrer, task, connector, caplog
 ):

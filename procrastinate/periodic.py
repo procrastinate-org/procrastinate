@@ -172,6 +172,8 @@ class PeriodicDeferrer:
         its scheduled time.
         Tasks that should have been deferred more than self.max_delay seconds ago are
         ignored.
+        An occurrence is recorded in self.last_defers by `defer_jobs`, once it is
+        handled: one that failed to be deferred is returned again next time.
         """
         for key, periodic_task in self.registry.periodic_tasks.items():
             for timestamp in self.get_timestamps(
@@ -179,7 +181,6 @@ class PeriodicDeferrer:
                 since=self.last_defers.get(key),
                 until=at,
             ):
-                self.last_defers[key] = timestamp
                 yield periodic_task, timestamp
 
     def get_timestamps(
@@ -255,8 +256,10 @@ class PeriodicDeferrer:
                         **description,
                     },
                 )
+                self.last_defers[task.name, periodic_id] = timestamp
                 continue
             else:
+                self.last_defers[task.name, periodic_id] = timestamp
                 job = job.evolve(id=job_id)
 
             if job.id:
