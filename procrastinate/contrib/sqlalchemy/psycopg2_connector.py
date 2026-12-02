@@ -27,6 +27,8 @@ def wrap_exceptions() -> Generator[None, None, None]:
                 exc.orig.diag.message_detail,
                 constraint_name=exc.orig.diag.constraint_name,
             ) from exc.orig
+        if isinstance(exc.orig, psycopg2.OperationalError):
+            raise exceptions.OperationalError from exc
         raise exceptions.ConnectorException from exc
     except sqlalchemy.exc.SQLAlchemyError as exc:
         raise exceptions.ConnectorException from exc

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import functools
 import logging
 from collections.abc import AsyncGenerator, Callable, Coroutine, Iterable
@@ -35,6 +36,8 @@ async def wrap_exceptions() -> AsyncGenerator[None, None]:
         raise exceptions.UniqueViolation.from_detail(
             exc.diag.message_detail, constraint_name=exc.diag.constraint_name
         ) from exc
+    except psycopg2.OperationalError as exc:
+        raise exceptions.OperationalError from exc
     except psycopg2.Error as exc:
         raise exceptions.ConnectorException from exc
 
@@ -69,7 +72,7 @@ def wrap_query_exceptions(coro: T) -> T:
                     final_exc = exc
                     continue
                 raise
-        raise exceptions.ConnectorException(
+        raise exceptions.OperationalError(
             f"Could not get a valid connection after {max_tries} tries"
         ) from final_exc
 
@@ -243,6 +246,29 @@ class AiopgConnector(connector.BaseAsyncConnector):
     def _wrap_json(self, arguments: dict[str, Any]):
         return {key: self._wrap_value(value) for key, value in arguments.items()}
 
+    # aiopg raises a plain TimeoutError when it gives up getting a connection
+    # from the pool (including while it keeps trying to reconnect during an
+    # outage). Only that is translated: a TimeoutError raised later by a query
+    # is not ours to reinterpret.
+    async def _pool_cursor(self):
+        try:
+            return await self.pool.cursor()
+        except TimeoutError as exc:
+            raise exceptions.OperationalError(
+                "Timed out getting a connection from the pool"
+            ) from exc
+
+    @contextlib.asynccontextmanager
+    async def _pool_connection(self) -> AsyncGenerator[aiopg.Connection, None]:
+        async with contextlib.AsyncExitStack() as stack:
+            try:
+                connection = await stack.enter_async_context(self.pool.acquire())
+            except TimeoutError as exc:
+                raise exceptions.OperationalError(
+                    "Timed out getting a connection from the pool"
+                ) from exc
+            yield connection
+
     # Pools and single connections do not exactly share their cursor API:
     # - connection.cursor() is an async context manager (async with)
     # - pool.cursor() is a coroutine returning a sync context manage (with await)
@@ -252,7 +278,7 @@ class AiopgConnector(connector.BaseAsyncConnector):
     @wrap_exceptions()
     @wrap_query_exceptions
     async def execute_query_async(self, query: str, **arguments: Any) -> None:
-        with await self.pool.cursor() as cursor:
+        with await self._pool_cursor() as cursor:
             await cursor.execute(query, self._wrap_json(arguments))
 
     @wrap_exceptions()
@@ -268,7 +294,7 @@ class AiopgConnector(connector.BaseAsyncConnector):
     async def execute_query_one_async(
         self, query: str, **arguments: Any
     ) -> dict[str, Any]:
-        with await self.pool.cursor() as cursor:
+        with await self._pool_cursor() as cursor:
             await cursor.execute(query, self._wrap_json(arguments))
 
             return await cursor.fetchone()
@@ -278,7 +304,7 @@ class AiopgConnector(connector.BaseAsyncConnector):
     async def execute_query_all_async(
         self, query: str, **arguments: Any
     ) -> list[dict[str, Any]]:
-        with await self.pool.cursor() as cursor:
+        with await self._pool_cursor() as cursor:
             await cursor.execute(query, self._wrap_json(arguments))
 
             return await cursor.fetchall()
@@ -307,7 +333,7 @@ class AiopgConnector(connector.BaseAsyncConnector):
 
         while True:
             utils.raise_if_cancelling()
-            async with self.pool.acquire() as connection:
+            async with self._pool_connection() as connection:
                 for channel_name in channels:
                     await self._execute_query_connection(
                         connection=connection,

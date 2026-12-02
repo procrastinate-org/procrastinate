@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import psycopg
+import psycopg_pool
 import pytest
 
 from procrastinate import exceptions, sync_psycopg_connector
@@ -13,6 +14,44 @@ def test_wrap_exceptions_wraps():
 
     with pytest.raises(exceptions.ConnectorException):
         func()
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        psycopg.OperationalError(),
+        psycopg.errors.AdminShutdown(),
+        psycopg_pool.PoolTimeout(),
+    ],
+)
+def test_wrap_exceptions_operational_error(exc):
+    @sync_psycopg_connector.wrap_exceptions()
+    def func():
+        raise exc
+
+    with pytest.raises(exceptions.OperationalError) as excinfo:
+        func()
+
+    assert excinfo.value.__cause__ is exc
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        psycopg.errors.ForeignKeyViolation(),
+        psycopg.ProgrammingError(),
+        psycopg_pool.PoolClosed(),
+    ],
+)
+def test_wrap_exceptions_not_operational_error(exc):
+    @sync_psycopg_connector.wrap_exceptions()
+    def func():
+        raise exc
+
+    with pytest.raises(exceptions.ConnectorException) as excinfo:
+        func()
+
+    assert not isinstance(excinfo.value, exceptions.OperationalError)
 
 
 def test_wrap_exceptions_success():

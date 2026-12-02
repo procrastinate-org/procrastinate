@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import datetime
+import gc
 import logging
 import signal
 import threading
@@ -14,7 +15,8 @@ from unittest import mock
 import pytest
 from pytest_mock import MockerFixture
 
-from procrastinate import utils
+from procrastinate import exceptions, periodic, utils
+from procrastinate import worker as worker_module
 from procrastinate.app import App
 from procrastinate.exceptions import JobAborted
 from procrastinate.job_context import AbortReason, JobContext
@@ -217,6 +219,199 @@ async def test_worker_stop_waits_for_slow_fetch(app: App, mocker: MockerFixture)
 
     connector = cast(InMemoryConnector, app.connector)
     assert connector.workers == {}
+
+
+@pytest.mark.parametrize(
+    "attempt, expected",
+    [(1, 1.0), (2, 2.0), (3, 4.0), (5, 16.0), (6, 30.0), (10_000, 30.0)],
+)
+def test_database_retry_delay(attempt, expected):
+    assert worker_module.database_retry_delay(attempt) == expected
+
+
+async def test_worker_keeps_fetching_after_database_error(
+    app: App, mocker: MockerFixture, caplog
+):
+    caplog.set_level("INFO")
+    mocker.patch("procrastinate.worker.DATABASE_RETRY_MIN_DELAY", 0.001)
+    fetch_job = app.job_manager.fetch_job
+    failures = 2
+
+    async def flaky_fetch_job(**kwargs):
+        nonlocal failures
+        if failures:
+            failures -= 1
+            raise exceptions.OperationalError
+        return await fetch_job(**kwargs)
+
+    mocker.patch.object(app.job_manager, "fetch_job", flaky_fetch_job)
+
+    @app.task
+    async def perform_job():
+        pass
+
+    job_id = await perform_job.defer_async()
+    worker = Worker(app, wait=True, install_signal_handlers=False)
+    run_task = await start_worker(worker)
+
+    await wait_for_job_status(app, job_id, Status.SUCCEEDED)
+    assert not run_task.done()
+
+    worker.stop()
+    await wait_or_fail(run_task)
+
+    actions = [getattr(record, "action", None) for record in caplog.records]
+    assert actions.count("fetch_job_database_error") == 2
+    assert actions.count("fetch_job_database_recovered") == 1
+
+
+async def test_fetch_retry_delay_resets_after_a_successful_fetch(
+    app: App, mocker: MockerFixture
+):
+    retry_delay = mocker.patch(
+        "procrastinate.worker.database_retry_delay", return_value=0.001
+    )
+    fetch_job = app.job_manager.fetch_job
+    calls = 0
+
+    async def flaky_fetch_job(**kwargs):
+        nonlocal calls
+        calls += 1
+        # Two failures, two jobs fetched in the same drain loop, then a new
+        # outage: the delay must start over instead of growing from 3.
+        if calls in (1, 2, 5):
+            raise exceptions.OperationalError
+        return await fetch_job(**kwargs)
+
+    mocker.patch.object(app.job_manager, "fetch_job", flaky_fetch_job)
+
+    @app.task
+    async def perform_job():
+        pass
+
+    job_ids = [await perform_job.defer_async(), await perform_job.defer_async()]
+    worker = Worker(app, wait=True, install_signal_handlers=False)
+    run_task = await start_worker(worker)
+
+    for job_id in job_ids:
+        await wait_for_job_status(app, job_id, Status.SUCCEEDED)
+    await wait_for(lambda: calls >= 6)
+
+    worker.stop()
+    await wait_or_fail(run_task)
+
+    assert [call.args[0] for call in retry_delay.call_args_list] == [1, 2, 1]
+
+
+async def test_failed_fetch_does_not_leave_unretrieved_exception(
+    app: App, mocker: MockerFixture
+):
+    unhandled = []
+    loop = asyncio.get_running_loop()
+    previous_handler = loop.get_exception_handler()
+    loop.set_exception_handler(lambda loop, context: unhandled.append(context))
+    try:
+
+        async def failing_fetch_job(**kwargs):
+            raise exceptions.OperationalError
+
+        mocker.patch.object(app.job_manager, "fetch_job", failing_fetch_job)
+        worker = Worker(app, install_signal_handlers=False)
+        worker.worker_id = 1
+
+        with pytest.raises(exceptions.OperationalError):
+            await worker._fetch_job()
+        # asyncio reports unretrieved exceptions when the future is collected.
+        gc.collect()
+        await asyncio.sleep(0)
+    finally:
+        loop.set_exception_handler(previous_handler)
+
+    assert unhandled == []
+
+
+async def test_worker_stops_while_waiting_for_database(
+    app: App, mocker: MockerFixture, caplog
+):
+    mocker.patch("procrastinate.worker.DATABASE_RETRY_MIN_DELAY", 3600)
+
+    async def failing_fetch_job(**kwargs):
+        raise exceptions.OperationalError
+
+    mocker.patch.object(app.job_manager, "fetch_job", failing_fetch_job)
+    worker = Worker(app, wait=True, install_signal_handlers=False)
+    run_task = await start_worker(worker)
+    await wait_for(
+        lambda: any(
+            getattr(record, "action", None) == "fetch_job_database_error"
+            for record in caplog.records
+        )
+    )
+
+    worker.stop()
+    await wait_or_fail(run_task)
+
+
+async def test_worker_stopped_during_database_outage_skips_unregister(
+    app: App, mocker: MockerFixture, caplog
+):
+    mocker.patch("procrastinate.worker.DATABASE_RETRY_MIN_DELAY", 3600)
+
+    async def failing_fetch_job(**kwargs):
+        raise exceptions.OperationalError
+
+    async def failing_unregister_worker(worker_id):
+        raise exceptions.OperationalError
+
+    mocker.patch.object(app.job_manager, "fetch_job", failing_fetch_job)
+    mocker.patch.object(app.job_manager, "unregister_worker", failing_unregister_worker)
+    worker = Worker(app, wait=True, install_signal_handlers=False)
+    run_task = await start_worker(worker)
+    await wait_for(
+        lambda: any(
+            getattr(record, "action", None) == "fetch_job_database_error"
+            for record in caplog.records
+        )
+    )
+
+    worker.stop()
+    # The worker stops cleanly; its stale heartbeat gets it pruned later.
+    await wait_or_fail(run_task)
+
+    connector = cast(InMemoryConnector, app.connector)
+    assert list(connector.workers) != []
+    assert any(
+        getattr(record, "action", None) == "skip_unregister_worker"
+        for record in caplog.records
+    )
+
+
+async def test_worker_without_wait_does_not_retry_database_error(
+    app: App, mocker: MockerFixture
+):
+    async def failing_fetch_job(**kwargs):
+        raise exceptions.OperationalError
+
+    mocker.patch.object(app.job_manager, "fetch_job", failing_fetch_job)
+    worker = Worker(app, wait=False, install_signal_handlers=False)
+
+    with pytest.raises(exceptions.OperationalError):
+        await wait_or_fail(worker.run())
+
+
+async def test_worker_does_not_retry_non_operational_database_error(
+    app: App, mocker: MockerFixture
+):
+    # e.g. a foreign key violation because this worker's row was pruned while
+    # the database was unreachable: retrying would fail forever.
+    async def failing_fetch_job(**kwargs):
+        raise exceptions.ConnectorException
+
+    mocker.patch.object(app.job_manager, "fetch_job", failing_fetch_job)
+    worker = Worker(app, wait=True, install_signal_handlers=False)
+
+    with pytest.raises(exceptions.ConnectorException):
+        await wait_or_fail(worker.run())
 
 
 def test_stop_after_run_exited_with_error_does_not_raise(not_opened_app: App):
@@ -1279,6 +1474,55 @@ async def test_heartbeat_continues_during_graceful_shutdown(app: App, caplog):
     assert connector.workers == {}
 
 
+async def test_heartbeat_continues_after_database_error(
+    app: App, mocker: MockerFixture, caplog
+):
+    connector = cast(InMemoryConnector, app.connector)
+    update_heartbeat = app.job_manager.update_heartbeat
+    failures = 2
+
+    async def flaky_update_heartbeat(worker_id):
+        nonlocal failures
+        if failures:
+            failures -= 1
+            raise exceptions.OperationalError
+        await update_heartbeat(worker_id)
+
+    mocker.patch.object(app.job_manager, "update_heartbeat", flaky_update_heartbeat)
+    worker = Worker(app, update_heartbeat_interval=0.01, install_signal_handlers=False)
+    run_task = await start_worker(worker)
+    await wait_for(lambda: worker.worker_id is not None)
+    worker_id = worker.worker_id
+    assert worker_id is not None
+    registered_heartbeat = connector.workers[worker_id]
+
+    await wait_for(lambda: connector.workers[worker_id] > registered_heartbeat)
+    assert not run_task.done()
+
+    worker.stop()
+    await wait_or_fail(run_task)
+
+    actions = [getattr(record, "action", None) for record in caplog.records]
+    assert actions.count("update_heartbeat_database_error") == 2
+    assert "side_task_failed" not in actions
+
+
+async def test_heartbeat_database_error_is_raised_when_not_waiting(
+    app: App, mocker: MockerFixture
+):
+    async def failing_update_heartbeat(worker_id):
+        raise exceptions.OperationalError
+
+    mocker.patch.object(app.job_manager, "update_heartbeat", failing_update_heartbeat)
+    worker = Worker(
+        app, wait=False, update_heartbeat_interval=0.001, install_signal_handlers=False
+    )
+    worker.worker_id = 1
+
+    with pytest.raises(exceptions.OperationalError):
+        await wait_or_fail(worker._update_heartbeat())
+
+
 async def test_job_receives_worker_id(app: App):
     job_started_event = asyncio.Event()
     complete_job_event = asyncio.Event()
@@ -1356,6 +1600,120 @@ async def test_worker_stops_when_side_task_fails(
     assert "Simulated heartbeat failure" in error_record.message
     assert "stopping worker" in error_record.message
     assert error_record.task_name == "update_heartbeats"
+
+
+async def test_listener_restarted_after_database_error(
+    app: App, mocker: MockerFixture, caplog
+):
+    mocker.patch("procrastinate.worker.DATABASE_RETRY_MIN_DELAY", 0.001)
+    listening_again = asyncio.Event()
+    calls = 0
+
+    async def flaky_listen_for_jobs(**kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise exceptions.OperationalError
+        listening_again.set()
+        await asyncio.Event().wait()
+
+    mocker.patch.object(app.job_manager, "listen_for_jobs", flaky_listen_for_jobs)
+    worker = Worker(app, install_signal_handlers=False)
+    run_task = await start_worker(worker)
+
+    await wait_or_fail(listening_again.wait())
+    assert not run_task.done()
+
+    worker.stop()
+    await wait_or_fail(run_task)
+
+    (record,) = [
+        r
+        for r in caplog.records
+        if getattr(r, "action", None) == "side_task_database_error"
+    ]
+    assert record.task_name == "listener"
+    assert "side_task_failed" not in [
+        getattr(r, "action", None) for r in caplog.records
+    ]
+
+
+async def test_periodic_deferrer_restarted_after_database_error(
+    app: App, mocker: MockerFixture
+):
+    mocker.patch("procrastinate.worker.DATABASE_RETRY_MIN_DELAY", 0.001)
+    deferring_again = asyncio.Event()
+    deferrers = []
+
+    async def flaky_worker(self):
+        deferrers.append(self)
+        if len(deferrers) == 1:
+            raise exceptions.OperationalError
+        deferring_again.set()
+        await asyncio.Event().wait()
+
+    mocker.patch.object(periodic.PeriodicDeferrer, "worker", flaky_worker)
+    worker = Worker(app, install_signal_handlers=False)
+    run_task = await start_worker(worker)
+
+    await wait_or_fail(deferring_again.wait())
+    assert not run_task.done()
+    # The same deferrer is restarted, so it remembers what it already deferred.
+    assert deferrers[0] is deferrers[1]
+
+    worker.stop()
+    await wait_or_fail(run_task)
+
+
+async def test_side_task_database_error_is_raised_when_not_waiting(app: App):
+    calls = 0
+
+    async def side_task():
+        nonlocal calls
+        calls += 1
+        raise exceptions.OperationalError
+
+    worker = Worker(app, wait=False, install_signal_handlers=False)
+
+    with pytest.raises(exceptions.OperationalError):
+        await wait_or_fail(worker._restart_on_database_error("side_task", side_task))
+    assert calls == 1
+
+
+async def test_side_task_retry_delay_resets_after_side_task_ran_for_a_while(
+    app: App, mocker: MockerFixture
+):
+    mocker.patch("procrastinate.worker.DATABASE_RETRY_MAX_DELAY", 0.05)
+    retry_delay = mocker.patch(
+        "procrastinate.worker.database_retry_delay", return_value=0
+    )
+    calls = 0
+
+    async def side_task():
+        nonlocal calls
+        calls += 1
+        if calls == 3:
+            # Healthy for longer than the maximum delay before failing again.
+            await asyncio.sleep(0.06)
+        if calls <= 3:
+            raise exceptions.OperationalError
+
+    worker = Worker(app, install_signal_handlers=False)
+    await wait_or_fail(worker._restart_on_database_error("side_task", side_task))
+
+    assert [call.args[0] for call in retry_delay.call_args_list] == [1, 2, 1]
+
+
+async def test_worker_stops_when_listener_fails_with_non_operational_error(
+    app: App, mocker: MockerFixture
+):
+    async def failing_listen_for_jobs(**kwargs):
+        raise exceptions.ConnectorException
+
+    mocker.patch.object(app.job_manager, "listen_for_jobs", failing_listen_for_jobs)
+    worker = Worker(app, install_signal_handlers=False)
+
+    await wait_or_fail(worker.run())
 
 
 async def test_worker_stops_when_side_task_fails_after_another_returned(app: App):

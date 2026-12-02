@@ -29,6 +29,11 @@ def wrap_exceptions() -> Generator[None, None, None]:
         raise exceptions.UniqueViolation.from_detail(
             exc.diag.message_detail, constraint_name=exc.diag.constraint_name
         ) from exc
+    except psycopg_pool.PoolClosed as exc:
+        # The pool was closed on purpose: waiting for it won't help.
+        raise exceptions.ConnectorException from exc
+    except psycopg.OperationalError as exc:
+        raise exceptions.OperationalError from exc
     except psycopg.Error as exc:
         raise exceptions.ConnectorException from exc
 

@@ -92,6 +92,14 @@ class ConnectorException(ProcrastinateException):
     # The precise error can be seen with ``exception.__cause__``.
 
 
+class OperationalError(ConnectorException):
+    """
+    Database error that is not caused by the query itself, such as a lost
+    connection, a connection pool timeout or the server shutting down. The same
+    operation may succeed once the database is reachable again.
+    """
+
+
 class AlreadyEnqueued(ProcrastinateException):
     """
     There is already a job waiting in the queue with the same queueing lock.
