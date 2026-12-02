@@ -265,6 +265,44 @@ async def test_worker_keeps_fetching_after_database_error(
     assert actions.count("fetch_job_database_recovered") == 1
 
 
+async def test_fetch_retry_delay_resets_after_a_successful_fetch(
+    app: App, mocker: MockerFixture
+):
+    retry_delay = mocker.patch(
+        "procrastinate.worker.database_retry_delay", return_value=0.001
+    )
+    fetch_job = app.job_manager.fetch_job
+    calls = 0
+
+    async def flaky_fetch_job(**kwargs):
+        nonlocal calls
+        calls += 1
+        # Two failures, two jobs fetched in the same drain loop, then a new
+        # outage: the delay must start over instead of growing from 3.
+        if calls in (1, 2, 5):
+            raise exceptions.OperationalError
+        return await fetch_job(**kwargs)
+
+    mocker.patch.object(app.job_manager, "fetch_job", flaky_fetch_job)
+
+    @app.task
+    async def perform_job():
+        pass
+
+    job_ids = [await perform_job.defer_async(), await perform_job.defer_async()]
+    worker = Worker(app, wait=True, install_signal_handlers=False)
+    run_task = await start_worker(worker)
+
+    for job_id in job_ids:
+        await wait_for_job_status(app, job_id, Status.SUCCEEDED)
+    await wait_for(lambda: calls >= 6)
+
+    worker.stop()
+    await wait_or_fail(run_task)
+
+    assert [call.args[0] for call in retry_delay.call_args_list] == [1, 2, 1]
+
+
 async def test_failed_fetch_does_not_leave_unretrieved_exception(
     app: App, mocker: MockerFixture
 ):

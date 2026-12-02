@@ -114,6 +114,8 @@ class Worker:
         self._stop_event = asyncio.Event()
         self.shutdown_graceful_timeout = shutdown_graceful_timeout
         self._database_unresponsive = False
+        # Consecutive failed job fetches because the database was unreachable.
+        self._fetch_failures = 0
         self._job_ids_to_abort: dict[int, job_context.AbortReason] = {}
         self.run_task: asyncio.Task[Any] | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -465,15 +467,14 @@ class Worker:
         wait for it to come back instead of stopping the worker. A worker
         that doesn't wait for jobs reports the error instead.
         """
-        attempt = 0
         while not self._stop_event.is_set():
             try:
                 await self._fetch_and_process_jobs()
             except exceptions.OperationalError as exc:
                 if not self.wait:
                     raise
-                attempt += 1
-                delay = database_retry_delay(attempt)
+                self._fetch_failures += 1
+                delay = database_retry_delay(self._fetch_failures)
                 self.logger.warning(
                     f"Could not fetch jobs, the database seems unreachable. "
                     f"Retrying in {delay:.1f}s",
@@ -481,26 +482,13 @@ class Worker:
                         action="fetch_job_database_error",
                         context=None,
                         job_result=None,
-                        attempt=attempt,
+                        attempt=self._fetch_failures,
                         exception=str(exc.__cause__ or exc),
                     ),
                     exc_info=exc,
                 )
                 await utils.wait_any(asyncio.sleep(delay), self._stop_event.wait())
                 continue
-
-            # A stop request can also end the call: that says nothing about
-            # the database.
-            if attempt and not self._stop_event.is_set():
-                self.logger.info(
-                    "Database is reachable again, resuming fetching jobs",
-                    extra=self._log_extra(
-                        action="fetch_job_database_recovered",
-                        context=None,
-                        job_result=None,
-                        attempt=attempt,
-                    ),
-                )
             return
 
     async def _fetch_job(self) -> jobs.Job | None:
@@ -537,7 +525,19 @@ class Worker:
                 lambda task: task.cancelled() or task.exception()
             )
             return None
-        return fetch_task.result()
+        job = fetch_task.result()
+        if self._fetch_failures:
+            self.logger.info(
+                "Database is reachable again, resuming fetching jobs",
+                extra=self._log_extra(
+                    action="fetch_job_database_recovered",
+                    context=None,
+                    job_result=None,
+                    attempt=self._fetch_failures,
+                ),
+            )
+            self._fetch_failures = 0
+        return job
 
     async def run(self):
         """
