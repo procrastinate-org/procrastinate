@@ -271,8 +271,12 @@ A worker waiting for jobs keeps running while the database is unreachable, for
 instance during a failover or a maintenance window. When fetching jobs, updating its
 heartbeat, listening for notifications or deferring periodic tasks fails with
 {py:class}`procrastinate.exceptions.OperationalError` (a lost connection, a connection
-pool timeout, the server shutting down...), the worker logs a warning and tries again
-after a delay growing from 1 second to 30 seconds. Jobs already running keep running.
+pool timeout, the server shutting down...), the worker logs a warning and tries again.
+Jobs already running keep running.
+
+Fetching jobs, listening for notifications and deferring periodic tasks are retried
+after a delay growing from 1 second to 30 seconds. The heartbeat is retried at the next
+update, so every `update_heartbeat_interval` seconds (10 by default).
 
 If the outage outlasts the stalled worker timeout, other workers may consider this one
 stalled (see {doc}`howto/production/retry_stalled_jobs`). Any other database error,
