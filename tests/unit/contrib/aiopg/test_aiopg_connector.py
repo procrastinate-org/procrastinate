@@ -238,3 +238,86 @@ async def test_loop_notify_cancelled_despite_swallowed_cancellation(connector):
 
     with pytest.raises(asyncio.CancelledError):
         await wait_or_fail(task)
+
+
+class FailingAcquire:
+    def __init__(self, exc: BaseException):
+        self.exc = exc
+
+    async def __aenter__(self):
+        raise self.exc
+
+    async def __aexit__(self, *args):
+        pass
+
+
+class FailingPool:
+    """A pool where getting a connection fails (aiopg raises a plain
+    TimeoutError when its acquire timeout expires)."""
+
+    maxsize = 5
+
+    def __init__(self, exc: BaseException):
+        self.exc = exc
+
+    async def cursor(self):
+        raise self.exc
+
+    def acquire(self):
+        return FailingAcquire(self.exc)
+
+
+@pytest.mark.parametrize(
+    "method_name",
+    ["execute_query_async", "execute_query_one_async", "execute_query_all_async"],
+)
+async def test_acquire_timeout_is_an_operational_error(connector, method_name):
+    await connector.open_async(FailingPool(TimeoutError()))
+
+    with pytest.raises(exceptions.OperationalError) as excinfo:
+        await getattr(connector, method_name)("SELECT 1")
+
+    assert isinstance(excinfo.value.__cause__, TimeoutError)
+
+
+async def test_listen_notify_acquire_timeout_is_an_operational_error(connector):
+    await connector.open_async(FailingPool(TimeoutError()))
+
+    with pytest.raises(exceptions.OperationalError):
+        await connector.listen_notify(on_notification=None, channels=["foo"])
+
+
+@pytest.mark.parametrize("method_name", ["execute_query_async", "listen_notify"])
+async def test_acquire_cancellation_is_not_wrapped(connector, method_name):
+    await connector.open_async(FailingPool(asyncio.CancelledError()))
+    kwargs = {"on_notification": None, "channels": ["foo"]}
+
+    with pytest.raises(asyncio.CancelledError):
+        if method_name == "listen_notify":
+            await connector.listen_notify(**kwargs)
+        else:
+            await connector.execute_query_async("SELECT 1")
+
+
+async def test_query_timeout_is_not_an_operational_error(connector):
+    class Cursor:
+        async def execute(self, query, arguments):
+            raise TimeoutError
+
+    class CursorContext:
+        def __enter__(self):
+            return Cursor()
+
+        def __exit__(self, *args):
+            pass
+
+    class Pool:
+        maxsize = 5
+
+        async def cursor(self):
+            return CursorContext()
+
+    await connector.open_async(Pool())
+
+    with pytest.raises(TimeoutError):
+        await connector.execute_query_async("SELECT 1")
