@@ -110,6 +110,7 @@ CREATE UNIQUE INDEX procrastinate_jobs_lock_idx_v1 ON procrastinate_jobs (lock) 
 
 -- Index for select_stalled_jobs_by_heartbeat query
 CREATE INDEX idx_procrastinate_jobs_worker_not_null ON procrastinate_jobs(worker_id) WHERE worker_id IS NOT NULL AND status = 'doing'::procrastinate_job_status;
+CREATE INDEX procrastinate_jobs_worker_id_idx_v1 ON procrastinate_jobs(worker_id) WHERE worker_id IS NOT NULL;
 
 CREATE INDEX procrastinate_jobs_queue_name_idx_v1 ON procrastinate_jobs(queue_name);
 -- Index for the lock check of procrastinate_fetch_job_v2: it must be searchable by "lock"
