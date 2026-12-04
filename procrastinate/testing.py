@@ -51,6 +51,7 @@ class InMemoryConnector(connector.BaseAsyncConnector):
         self.events: dict[int, list[EventRow]] = {}
         self.workers: dict[int, datetime.datetime] = {}
         self.job_counter = count(1)
+        self.worker_counter = 0
         self.queries: list[tuple[str, dict[str, Any]]] = []
         self.on_notification: connector.Notify | None = None
         self.notify_channels: list[str] = []
@@ -540,18 +541,17 @@ class InMemoryConnector(connector.BaseAsyncConnector):
         return {"check": self.table_exists or None}
 
     async def register_worker_one(self):
-        worker_id = max(self.workers, default=0) + 1
+        self.worker_counter = max(self.worker_counter, max(self.workers, default=0)) + 1
+        worker_id = self.worker_counter
         self.workers[worker_id] = utils.utcnow()
         return {"worker_id": worker_id}
 
     async def unregister_worker_run(self, worker_id: int):
-        self.workers.pop(worker_id)
-        for job in self.jobs.values():
-            if job["worker_id"] == worker_id:
-                job["worker_id"] = None
+        self.workers.pop(worker_id, None)
 
     async def update_heartbeat_run(self, worker_id: int):
-        self.workers[worker_id] = utils.utcnow()
+        if worker_id in self.workers:
+            self.workers[worker_id] = utils.utcnow()
 
     async def prune_stalled_workers_all(self, seconds_since_heartbeat: int):
         pruned_workers = []
@@ -561,9 +561,5 @@ class InMemoryConnector(connector.BaseAsyncConnector):
             ):
                 self.workers.pop(worker_id)
                 pruned_workers.append({"worker_id": worker_id})
-
-        for job in self.jobs.values():
-            if job["worker_id"] not in self.workers:
-                job["worker_id"] = None
 
         return pruned_workers

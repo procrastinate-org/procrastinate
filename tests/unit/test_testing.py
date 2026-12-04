@@ -761,8 +761,10 @@ async def test_register_worker(connector: testing.InMemoryConnector):
 
 async def test_unregister_worker(connector: testing.InMemoryConnector):
     connector.workers = {1: utils.utcnow()}
+    connector.jobs = {1: {"id": 1, "worker_id": 1}}
     await connector.unregister_worker_run(worker_id=1)
     assert connector.workers == {}
+    assert connector.jobs[1]["worker_id"] == 1
 
 
 async def test_update_heartbeat_run(connector: testing.InMemoryConnector):
@@ -778,6 +780,10 @@ async def test_prune_stalled_workers_all(connector: testing.InMemoryConnector):
         "worker2": conftest.aware_datetime(2000, 1, 1),
         "worker3": conftest.aware_datetime(2100, 1, 1),
     }
+    connector.jobs = {
+        1: {"id": 1, "worker_id": "worker1"},
+        2: {"id": 2, "worker_id": "worker3"},
+    }
     pruned_workers = await connector.prune_stalled_workers_all(
         seconds_since_heartbeat=0
     )
@@ -786,6 +792,51 @@ async def test_prune_stalled_workers_all(connector: testing.InMemoryConnector):
         {"worker_id": "worker2"},
     ]
     assert connector.workers == {"worker3": conftest.aware_datetime(2100, 1, 1)}
+    assert connector.jobs[1]["worker_id"] == "worker1"
+    assert connector.jobs[2]["worker_id"] == "worker3"
+
+
+async def test_register_worker_does_not_reuse_deleted_id(
+    connector: testing.InMemoryConnector,
+):
+    first_worker_id = (await connector.register_worker_one())["worker_id"]
+    await connector.defer_jobs_all(
+        [
+            t.JobToDefer(
+                queue_name="marsupilami",
+                task_name="mytask",
+                priority=0,
+                lock=None,
+                queueing_lock=None,
+                args={},
+                scheduled_at=None,
+            )
+        ]
+    )
+    job = await connector.fetch_job_one(queues=None, worker_id=first_worker_id)
+    await connector.unregister_worker_run(worker_id=first_worker_id)
+
+    second_worker_id = (await connector.register_worker_one())["worker_id"]
+    assert second_worker_id != first_worker_id
+
+    stalled = list(
+        await connector.select_stalled_jobs_by_heartbeat_all(
+            queue=None, task_name=None, seconds_since_heartbeat=30
+        )
+    )
+    assert [row["id"] for row in stalled] == [job["id"]]
+
+
+async def test_update_heartbeat_does_not_resurrect_deleted_worker(
+    connector: testing.InMemoryConnector,
+):
+    worker_id = (await connector.register_worker_one())["worker_id"]
+    await connector.unregister_worker_run(worker_id=worker_id)
+    await connector.update_heartbeat_run(worker_id=worker_id)
+    assert worker_id not in connector.workers
+
+    # Unregistering an already-pruned worker is a no-op, matching PostgreSQL DELETE.
+    await connector.unregister_worker_run(worker_id=worker_id)
 
 
 async def test_fetch_job_one_lock_blocks_on_future_scheduled_job(

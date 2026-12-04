@@ -453,8 +453,7 @@ async def test_get_stalled_jobs_by_heartbeat__pruned_worker(
     )
 
     result = await pg_job_manager.get_stalled_jobs()
-    pruned_job = job.evolve(worker_id=None)
-    assert result == [pruned_job]
+    assert result == [job]
 
 
 async def test_register_and_unregister_worker(pg_job_manager, psycopg_connector):
@@ -1329,3 +1328,107 @@ def test_fetch_job_lock_check_uses_index_on_lock(connection_params):
     assert job is not None
     assert scans is not None, f"index {index} does not exist"
     assert scans[0] > 0
+
+
+def test_deleting_worker_does_not_scan_or_update_jobs(connection_params):
+    # Deleting a worker (via unregister or pruning) must not trigger an FK
+    # cascade scan or update across historical rows in procrastinate_jobs.
+    with psycopg.connect(**connection_params, autocommit=True) as conn:
+        w1 = conn.execute(
+            "SELECT worker_id FROM procrastinate_register_worker_v1()"
+        ).fetchone()[0]
+        w2 = conn.execute(
+            "SELECT worker_id FROM procrastinate_register_worker_v1()"
+        ).fetchone()[0]
+        conn.execute(
+            """
+            INSERT INTO procrastinate_jobs (queue_name, task_name, args, status, worker_id)
+            SELECT 'default', 'noop', '{}', 'succeeded', w
+            FROM unnest(%s::bigint[]) AS w
+            CROSS JOIN generate_series(1, 100)
+            """,
+            ([w1, w2],),
+        )
+        conn.execute(
+            "UPDATE procrastinate_workers SET last_heartbeat = NOW() - INTERVAL '1 hour' WHERE id = %s",
+            (w2,),
+        )
+        conn.execute("ANALYZE procrastinate_jobs")
+        conn.execute("SELECT pg_stat_force_next_flush()")
+        conn.execute("SELECT 1")
+        before = conn.execute(
+            "SELECT seq_scan, idx_scan, n_tup_upd FROM pg_stat_user_tables WHERE relid = 'procrastinate_jobs'::regclass"
+        ).fetchone()
+        assert before is not None
+
+        conn.execute("SELECT procrastinate_unregister_worker_v1(%s)", (w1,))
+        pruned = conn.execute(
+            "SELECT worker_id FROM procrastinate_prune_stalled_workers_v1(30)"
+        ).fetchall()
+        assert pruned == [(w2,)]
+
+        conn.execute("SELECT pg_stat_force_next_flush()")
+        conn.execute("SELECT 1")
+        after = conn.execute(
+            "SELECT seq_scan, idx_scan, n_tup_upd FROM pg_stat_user_tables WHERE relid = 'procrastinate_jobs'::regclass"
+        ).fetchone()
+        assert after is not None
+
+        remaining_workers = conn.execute(
+            "SELECT COUNT(*) FROM procrastinate_workers WHERE id = ANY(%s)",
+            ([w1, w2],),
+        ).fetchone()
+        remaining_with_worker = conn.execute(
+            "SELECT COUNT(*) FROM procrastinate_jobs WHERE worker_id = ANY(%s)",
+            ([w1, w2],),
+        ).fetchone()
+
+    assert after[0] - before[0] == 0
+    assert after[1] - before[1] == 0
+    assert after[2] - before[2] == 0
+    assert remaining_workers == (0,)
+    assert remaining_with_worker == (200,)
+
+
+async def test_get_stalled_jobs_before_and_after_dropping_worker_fk(
+    pg_job_manager, psycopg_connector, job_factory
+):
+    # Simulates a rolling upgrade: new select_stalled_jobs_by_heartbeat code running
+    # first with the 3.12.0 FK still present, then after the 03.13.00_51 post-migration
+    # drops procrastinate_jobs_worker_id_fkey.
+    await psycopg_connector.execute_query_async(
+        """
+        ALTER TABLE procrastinate_jobs
+            ADD CONSTRAINT procrastinate_jobs_worker_id_fkey
+            FOREIGN KEY (worker_id) REFERENCES procrastinate_workers(id) ON DELETE SET NULL
+        """
+    )
+
+    w1 = await pg_job_manager.register_worker()
+    deferred1 = await pg_job_manager.defer_job_async(
+        job=job_factory(queue="queue_a", task_name="task_1")
+    )
+    job1 = await pg_job_manager.fetch_job(queues=["queue_a"], worker_id=w1)
+    assert job1 is not None and job1.id == deferred1.id
+
+    await pg_job_manager.unregister_worker(worker_id=w1)
+    stalled_pre_post = await pg_job_manager.get_stalled_jobs()
+    assert stalled_pre_post == [job1.evolve(worker_id=None)]
+
+    await psycopg_connector.execute_query_async(
+        "ALTER TABLE procrastinate_jobs DROP CONSTRAINT IF EXISTS procrastinate_jobs_worker_id_fkey"
+    )
+
+    w2 = await pg_job_manager.register_worker()
+    deferred2 = await pg_job_manager.defer_job_async(
+        job=job_factory(queue="queue_a", task_name="task_1")
+    )
+    job2 = await pg_job_manager.fetch_job(queues=["queue_a"], worker_id=w2)
+    assert job2 is not None and job2.id == deferred2.id and job2.worker_id == w2
+
+    await pg_job_manager.unregister_worker(worker_id=w2)
+    stalled_post = await pg_job_manager.get_stalled_jobs()
+    assert sorted(stalled_post, key=lambda j: j.id) == [
+        job1.evolve(worker_id=None),
+        job2,
+    ]

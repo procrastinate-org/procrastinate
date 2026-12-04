@@ -1300,14 +1300,15 @@ async def test_job_receives_worker_id(app: App):
 
     await wait_for(job_started_event.is_set)
 
+    worker_id = worker.worker_id
     assert job_row["status"] == "doing"
-    assert job_row["worker_id"] == worker.worker_id
+    assert job_row["worker_id"] == worker_id
 
     complete_job_event.set()
     await wait_or_fail(run_task)
 
     assert job_row["status"] == "succeeded"
-    assert job_row["worker_id"] is None
+    assert job_row["worker_id"] == worker_id
 
 
 async def test_worker_prunes_stalled_workers(app: App):
