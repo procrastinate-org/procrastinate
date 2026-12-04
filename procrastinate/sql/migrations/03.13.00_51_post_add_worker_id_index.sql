@@ -1,0 +1,15 @@
+-- Migration: Add an index on "worker_id" to make deleting a worker cheap
+--
+-- procrastinate_jobs.worker_id references procrastinate_workers with ON DELETE SET
+-- NULL, so deleting a worker (which workers do when pruning stalled workers at
+-- startup) makes PostgreSQL look up every job pointing to it. Jobs keep their
+-- worker_id once they are done, but the only index on worker_id only covers jobs
+-- that are currently "doing": the lookup read the whole table, so pruning a worker
+-- got slower as the table of finished jobs grew.
+--
+-- The index is built concurrently so that it doesn't block writes: this file must
+-- stay a single statement, run outside of a transaction. If the build fails, it
+-- leaves an invalid index behind and running this again fails: drop it with
+--   DROP INDEX CONCURRENTLY procrastinate_jobs_worker_id_idx_v1;
+-- then run this migration again.
+CREATE INDEX CONCURRENTLY procrastinate_jobs_worker_id_idx_v1 ON procrastinate_jobs (worker_id) WHERE worker_id IS NOT NULL;
