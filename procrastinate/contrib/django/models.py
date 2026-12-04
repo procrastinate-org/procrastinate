@@ -102,7 +102,11 @@ class ProcrastinateJob(ProcrastinateReadOnlyModelMixin, models.Model):
     queueing_lock = models.TextField(unique=True, blank=True, null=True)
     abort_requested = models.BooleanField()
     worker = models.ForeignKey(
-        ProcrastinateWorker, on_delete=models.SET_NULL, blank=True, null=True
+        ProcrastinateWorker,
+        on_delete=models.DO_NOTHING,
+        db_constraint=False,
+        blank=True,
+        null=True,
     )
 
     objects = ProcrastinateReadOnlyManager()

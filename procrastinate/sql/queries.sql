@@ -38,19 +38,17 @@ GROUP BY job.id
 
 -- select_stalled_jobs_by_heartbeat --
 -- Get running jobs of stalled workers (with absent or outdated heartbeat)
-WITH stalled_workers AS (
-   SELECT id
-     FROM procrastinate_workers
-    WHERE last_heartbeat < NOW() - (%(seconds_since_heartbeat)s || ' SECOND')::INTERVAL
-)
 SELECT job.id, status, task_name, priority, lock, lock_mode, queueing_lock,
        args, scheduled_at, queue_name, attempts, job.worker_id
   FROM procrastinate_jobs job
- LEFT JOIN stalled_workers sw ON sw.id = job.worker_id
+  LEFT JOIN procrastinate_workers w ON w.id = job.worker_id
  WHERE job.status = 'doing'
    AND (%(queue)s::varchar IS NULL OR job.queue_name = %(queue)s)
    AND (%(task_name)s::varchar IS NULL OR job.task_name = %(task_name)s)
-   AND (job.worker_id IS NULL OR sw.id IS NOT NULL)
+   AND (
+       w.id IS NULL
+       OR w.last_heartbeat < NOW() - (%(seconds_since_heartbeat)s || ' SECOND')::INTERVAL
+   )
 
 -- delete_old_jobs --
 -- Delete jobs in a final state whose latest event is older than nb_hours.
