@@ -194,7 +194,7 @@ class RetryStrategy(BaseRetryStrategy):
     def get_retry_decision(
         self, *, exception: BaseException, job: Job
     ) -> RetryDecision | None:
-        if self.max_attempts and job.attempts >= self.max_attempts:
+        if self.max_attempts is not None and job.attempts >= self.max_attempts:
             return None
         # isinstance's 2nd param must be a tuple, not an arbitrary iterable
         if self.retry_exceptions and not isinstance(
@@ -208,11 +208,11 @@ class RetryStrategy(BaseRetryStrategy):
         return RetryDecision(retry_in={"seconds": wait})
 
 
-RetryValue: TypeAlias = bool | int | BaseRetryStrategy
+RetryValue: TypeAlias = bool | int | BaseRetryStrategy | None
 
 
 def get_retry_strategy(retry: RetryValue) -> BaseRetryStrategy | None:
-    if not retry:
+    if retry is None or retry is False:
         return None
 
     if retry is True:

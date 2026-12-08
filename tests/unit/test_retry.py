@@ -15,6 +15,8 @@ from .. import conftest
     "retry, expected_strategy",
     [
         (None, None),
+        (False, None),
+        (0, retry_module.RetryStrategy(max_attempts=0)),
         (12, retry_module.RetryStrategy(max_attempts=12)),
         (True, retry_module.RetryStrategy()),
         (
@@ -75,17 +77,20 @@ def test_get_retry_decision(
 
 
 @pytest.mark.parametrize(
-    "attempts, wait, linear_wait, exponential_wait",
+    "attempts, max_attempts, wait, linear_wait, exponential_wait",
     [
         # Constant, first non-retry
-        (10, 5.0, 0.0, 0.0),
+        (10, 10, 5.0, 0.0, 0.0),
         # Constant, other non-retry
-        (100, 5.0, 0.0, 0.0),
+        (100, 10, 5.0, 0.0, 0.0),
+        (0, 0, 0.0, 0.0, 0.0),
     ],
 )
-def test_get_none_retry_decision(attempts, wait, linear_wait, exponential_wait, mocker):
+def test_get_none_retry_decision(
+    attempts, max_attempts, wait, linear_wait, exponential_wait, mocker
+):
     strategy = retry_module.RetryStrategy(
-        max_attempts=10,
+        max_attempts=max_attempts,
         wait=wait,
         linear_wait=linear_wait,
         exponential_wait=exponential_wait,
