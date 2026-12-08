@@ -15,6 +15,7 @@ from .. import conftest
     "retry, expected_strategy",
     [
         (None, None),
+        (0, retry_module.RetryStrategy(max_attempts=0)),
         (12, retry_module.RetryStrategy(max_attempts=12)),
         (True, retry_module.RetryStrategy()),
         (
