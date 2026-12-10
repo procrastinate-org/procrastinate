@@ -449,6 +449,96 @@ async def test_worker_fetches_job_released_by_lock_during_fetch(worker, app, moc
 
 
 @pytest.mark.parametrize(
+    "worker",
+    [({"concurrency": 2, "wait": False})],
+    indirect=["worker"],
+)
+async def test_worker_run_no_wait_fetches_job_released_by_lock(worker, app):
+    release_first = asyncio.Event()
+
+    @app.task(lock="sooo")
+    async def task_func(release: bool):
+        if release:
+            await release_first.wait()
+
+    first_id = await task_func.defer_async(release=True)
+    second_id = await task_func.defer_async(release=False)
+
+    run_task = await start_worker(worker)
+    await wait_for_job_status(app, first_id, Status.DOING)
+    # The second fetch skipped the second job: its lock is held by the first.
+    await wait_for(lambda: count_queries(app, "fetch_job") >= 2)
+
+    release_first.set()
+
+    await wait_or_fail(run_task)
+    assert await app.job_manager.get_job_status_async(second_id) == Status.SUCCEEDED
+
+
+@pytest.mark.parametrize(
+    "worker",
+    [({"concurrency": 2, "wait": False})],
+    indirect=["worker"],
+)
+async def test_worker_run_no_wait_fetches_job_released_by_lock_during_fetch(
+    worker, app, mocker
+):
+    release_first = asyncio.Event()
+
+    @app.task(lock="sooo")
+    async def task_func(release: bool):
+        if release:
+            await release_first.wait()
+
+    await task_func.defer_async(release=True)
+    second_id = await task_func.defer_async(release=False)
+
+    fetch_job = worker._fetch_job
+
+    async def fetch_job_completing_first_job():
+        job = await fetch_job()
+        if job is None and not release_first.is_set():
+            # The first job completes after the fetch found nothing, but before
+            # the worker gets the result: no running job holds the lock anymore.
+            release_first.set()
+            await wait_for(lambda: not worker._running_jobs)
+        return job
+
+    mocker.patch.object(worker, "_fetch_job", fetch_job_completing_first_job)
+
+    run_task = await start_worker(worker)
+
+    await wait_or_fail(run_task)
+    assert await app.job_manager.get_job_status_async(second_id) == Status.SUCCEEDED
+
+
+@pytest.mark.parametrize(
+    "worker",
+    [({"concurrency": 2, "wait": False})],
+    indirect=["worker"],
+)
+async def test_worker_run_no_wait_stops_while_jobs_are_inserted(worker, app):
+    @app.task
+    async def task_func():
+        pass
+
+    async def insert_jobs():
+        # Each insert notifies the worker, but none of these jobs is runnable yet.
+        while True:
+            await task_func.configure(schedule_in={"hours": 1}).defer_async()
+            await asyncio.sleep(0.001)
+
+    inserter = asyncio.create_task(insert_jobs())
+    try:
+        run_task = await start_worker(worker)
+        await wait_or_fail(run_task)
+    finally:
+        inserter.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await inserter
+
+
+@pytest.mark.parametrize(
     "worker, fail_task",
     [
         ({"delete_jobs": "never"}, False),
