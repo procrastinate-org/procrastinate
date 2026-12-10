@@ -94,6 +94,9 @@ class Worker:
 
         self._loop_task: asyncio.Future[Any] | None = None
         self._new_job_event = asyncio.Event()
+        # Set when a job holding a lock completes: jobs waiting on that lock may
+        # now be fetched. Unlike _new_job_event, inserts never set it.
+        self._lock_released_event = asyncio.Event()
         self._running_jobs: dict[asyncio.Task[Any], job_context.JobContext] = {}
         self._job_semaphore = asyncio.Semaphore(self.concurrency)
         self._stop_event = asyncio.Event()
@@ -404,6 +407,7 @@ class Worker:
                     break
 
                 self._new_job_event.clear()
+                self._lock_released_event.clear()
                 job = await self._fetch_job()
             finally:
                 if (not job or self._stop_event.is_set()) and acquire_sem_task.done():
@@ -440,6 +444,7 @@ class Worker:
                 # would otherwise sit until the next notification or poll.
                 if completed.job.lock is not None:
                     self._new_job_event.set()
+                    self._lock_released_event.set()
 
             job_task.add_done_callback(on_job_complete)
 
@@ -741,6 +746,7 @@ class Worker:
             ),
         )
         self._new_job_event.clear()
+        self._lock_released_event.clear()
         self._running_jobs = {}
         self._job_semaphore = asyncio.Semaphore(self.concurrency)
         side_tasks = self._start_side_tasks()
@@ -758,6 +764,21 @@ class Worker:
             with context:
                 await self._fetch_and_process_jobs()
                 if not self.wait:
+                    # Jobs skipped because a running job of ours holds their lock
+                    # become runnable when it completes: wait for that and fetch
+                    # again. The event is already set if the lock was released
+                    # while the last fetch was in flight.
+                    while not self._stop_event.is_set() and (
+                        self._lock_released_event.is_set()
+                        or any(
+                            running.job.lock is not None
+                            for running in self._running_jobs.values()
+                        )
+                    ):
+                        await utils.wait_any(
+                            self._lock_released_event.wait(), self._stop_event.wait()
+                        )
+                        await self._fetch_and_process_jobs()
                     self.logger.info(
                         "No job found. Stopping worker because wait=False",
                         extra=self._log_extra(
