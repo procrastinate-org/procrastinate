@@ -62,7 +62,7 @@ class JobContext:
     #: Time the job started to be processed
     start_timestamp: float
 
-    additional_context: dict = attr.ib(factory=dict)
+    additional_context: dict[str, Any] = attr.ib(factory=dict)
 
     #: Callable returning the reason the job should be aborted (or None if it
     #: should not be aborted)
