@@ -4,7 +4,7 @@ import functools
 import logging
 import sys
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Concatenate, Literal, cast, overload
+from typing import TYPE_CHECKING, Any, Concatenate, Literal, cast, overload
 from zoneinfo import ZoneInfo
 
 from typing_extensions import ParamSpec, TypeVar, Unpack
@@ -74,7 +74,7 @@ class Blueprint:
     def __init__(self) -> None:
         #: The mapping of all tasks known by the app. Only procrastinate is
         #: expected to make changes to this mapping.
-        self.tasks: dict[str, Task] = {}
+        self.tasks: dict[str, Task[Any, Any, Any]] = {}
         self.periodic_registry = periodic.PeriodicRegistry()
         self._check_stack()
 
@@ -131,7 +131,7 @@ class Blueprint:
         result_dict = self.tasks if to is None else to
         result_dict[name] = task
 
-    def add_task_alias(self, task: Task, alias: str) -> None:
+    def add_task_alias(self, task: Task[Any, Any, Any], alias: str) -> None:
         """
         Add an alias to a task. This can be useful if a task was in a given
         Blueprint and moves to a different blueprint.

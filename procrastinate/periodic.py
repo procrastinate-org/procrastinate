@@ -6,7 +6,7 @@ import functools
 import logging
 import time
 from collections.abc import Callable, Iterable
-from typing import Concatenate, Generic, cast
+from typing import Any, Concatenate, Generic, cast
 from zoneinfo import ZoneInfo
 
 import attr
@@ -52,7 +52,7 @@ TaskAtTime = tuple[PeriodicTask, int]
 
 class PeriodicRegistry:
     def __init__(self):
-        self.periodic_tasks: dict[tuple[str, str], PeriodicTask] = {}
+        self.periodic_tasks: dict[tuple[str, str], PeriodicTask[Any, Any, Any]] = {}
 
     def periodic_decorator(
         self,
