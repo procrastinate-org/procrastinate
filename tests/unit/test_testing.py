@@ -713,6 +713,18 @@ async def test_cancel_job_one_abort_finished_job(
     on_notification.assert_not_called()
 
 
+@pytest.mark.parametrize("abort", [False, True])
+@pytest.mark.parametrize("delete_job", [False, True])
+async def test_cancel_job_one_unknown_job(
+    connector: testing.InMemoryConnector, abort: bool, delete_job: bool
+):
+    result = await connector.cancel_job_one(
+        job_id=42, abort=abort, delete_job=delete_job
+    )
+
+    assert result == {"id": None}
+
+
 async def test_apply_schema_run(connector: testing.InMemoryConnector):
     # If we don't crash, it's enough
     await connector.apply_schema_run()

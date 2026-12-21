@@ -360,7 +360,9 @@ class InMemoryConnector(connector.BaseAsyncConnector):
     async def cancel_job_one(
         self, job_id: int, abort: bool, delete_job: bool
     ) -> dict[str, Any]:
-        job_row = self.jobs[job_id]
+        job_row = self.jobs.get(job_id)
+        if job_row is None:
+            return {"id": None}
 
         if job_row["status"] == "todo":
             if delete_job:
