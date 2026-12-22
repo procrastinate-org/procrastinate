@@ -400,6 +400,7 @@ class InMemoryConnector(connector.BaseAsyncConnector):
         job_row = self.jobs[job_id]
         if job_row["status"] == "doing" and job_row["abort_requested"]:
             job_row["status"] = "failed"
+            job_row["abort_requested"] = False
             self.events[job_id].append({"type": "failed", "at": utils.utcnow()})
             return {"status": "failed"}
 
@@ -420,6 +421,7 @@ class InMemoryConnector(connector.BaseAsyncConnector):
             return {"status": "failed"}
 
         job_row["status"] = "todo"
+        job_row["abort_requested"] = False
         job_row["attempts"] += 1
         job_row["scheduled_at"] = retry_at
         if new_priority is not None:
