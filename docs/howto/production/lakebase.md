@@ -78,8 +78,9 @@ granted access to them by the owning role.
 When a Lakebase endpoint suspends, its connections are closed. The connector
 needs no configuration for this: the pool replaces dead connections and each
 new connection gets a valid credential. If the listener cannot reconnect, it
-logs a warning and tries again every 5 seconds; the worker keeps polling for
-jobs in the meantime. The first query after a suspension is slower while the
+logs a warning and tries again every 5 seconds while the worker keeps polling
+for jobs. After about a minute of consecutive failures it gives up and the
+worker stops, as it would with {py:class}`procrastinate.PsycopgConnector`. The first query after a suspension is slower while the
 endpoint resumes.
 
 Lakebase suspends an endpoint after it has been idle for the configured

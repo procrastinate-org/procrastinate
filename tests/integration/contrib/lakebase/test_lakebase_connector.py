@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import os
 import uuid
+from typing import Any
 
 import pytest
 
@@ -69,11 +70,24 @@ async def wait_until_listening(app: procrastinate.App, queue: str) -> None:
             await asyncio.sleep(0.5)
 
 
-async def test_worker_runs_job_through_notify(lakebase_app: procrastinate.App):
+async def test_worker_runs_job_through_notify(
+    lakebase_app: procrastinate.App, monkeypatch: pytest.MonkeyPatch
+):
     # A queue name unique to this run keeps leftovers of earlier runs out.
     queue = f"lakebase_{uuid.uuid4().hex[:12]}"
     ran: dict[str, asyncio.Event] = {"warmup": asyncio.Event(), "job": asyncio.Event()}
+    idle_after_warmup = asyncio.Event()
     job_ids: list[int] = []
+    fetch_job = lakebase_app.job_manager.fetch_job
+
+    async def observed_fetch_job(*args: Any, **kwargs: Any) -> Any:
+        started_after_warmup = ran["warmup"].is_set()
+        job = await fetch_job(*args, **kwargs)
+        if job is None and started_after_warmup:
+            idle_after_warmup.set()
+        return job
+
+    monkeypatch.setattr(lakebase_app.job_manager, "fetch_job", observed_fetch_job)
 
     @lakebase_app.task(queue=queue, name=f"task_{queue}")
     async def mark_done(label: str) -> None:
@@ -88,11 +102,12 @@ async def test_worker_runs_job_through_notify(lakebase_app: procrastinate.App):
     )
     try:
         await wait_until_listening(lakebase_app, queue)
-        # Once a warm-up job has run, the worker has finished its initial
-        # fetch and is idle, so the next job can only arrive through NOTIFY.
+        # After the warm-up job, wait for the worker's next fetch to come back
+        # empty: the worker is then idle, and the next job can only reach it
+        # through NOTIFY (or the 120 s poll).
         job_ids.append(await mark_done.defer_async(label="warmup"))
         await asyncio.wait_for(ran["warmup"].wait(), timeout=NOTIFY_DEADLINE)
-        await asyncio.sleep(1)  # let the worker go back to waiting
+        await asyncio.wait_for(idle_after_warmup.wait(), timeout=NOTIFY_DEADLINE)
         job_ids.append(await mark_done.defer_async(label="job"))
         # Polling is 120 s, so finishing in time proves NOTIFY delivery.
         await asyncio.wait_for(ran["job"].wait(), timeout=NOTIFY_DEADLINE)

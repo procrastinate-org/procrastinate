@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import datetime
 import logging
+import time
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
@@ -18,6 +19,12 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 LISTEN_RETRY_DELAY = 5.0  # seconds
+# Consecutive listener failures tolerated before giving up (about a minute).
+LISTEN_MAX_ATTEMPTS = 12
+# A listener that ran at least this long before failing was healthy: the
+# failure count starts again from zero.
+LISTEN_HEALTHY_DURATION = 60.0  # seconds
+monotonic = time.monotonic
 
 
 class _NotificationCallbackError(Exception):
@@ -114,10 +121,12 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
         self, on_notification: connector.Notify, channels: Iterable[str]
     ) -> None:
         # A failure to reconnect (endpoint resuming from scale to zero, or a
-        # transient error while generating a credential) must not stop the
-        # worker, which keeps polling for jobs in the meantime.
+        # transient error while generating a credential) is retried, so it
+        # does not stop the worker, which keeps polling for jobs meanwhile.
+        # After LISTEN_MAX_ATTEMPTS consecutive failures the error propagates
+        # and stops the worker, as it does with PsycopgConnector.
         # Errors raised by the callback are not connection failures: they
-        # propagate, as they do with PsycopgConnector.
+        # always propagate.
         channel_names = list(channels)
 
         async def tagged_on_notification(*, channel: str, payload: str) -> None:
@@ -126,7 +135,9 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
             except Exception as exc:
                 raise _NotificationCallbackError(exc) from exc
 
+        failures = 0
         while True:
+            started = monotonic()
             try:
                 await super().listen_notify(
                     on_notification=tagged_on_notification, channels=channel_names
@@ -134,8 +145,20 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
             except _NotificationCallbackError as exc:
                 raise exc.original from None
             except Exception:
+                if monotonic() - started >= LISTEN_HEALTHY_DURATION:
+                    failures = 0
+                failures += 1
+                if failures >= LISTEN_MAX_ATTEMPTS:
+                    logger.error(
+                        "Lakebase listener failed %s times in a row, giving up",
+                        failures,
+                        extra={"action": "lakebase_listener_failed"},
+                    )
+                    raise
                 logger.warning(
-                    "Lakebase listener failed, retrying in %s seconds",
+                    "Lakebase listener failed (attempt %s of %s), retrying in %s seconds",
+                    failures,
+                    LISTEN_MAX_ATTEMPTS,
                     LISTEN_RETRY_DELAY,
                     exc_info=True,
                     extra={"action": "lakebase_listener_retry"},

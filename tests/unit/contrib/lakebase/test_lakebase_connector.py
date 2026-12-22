@@ -198,3 +198,69 @@ async def test_listen_notify__callback_errors_propagate(
 
     assert parent_calls == [["some_channel"]]
     on_notification.assert_awaited_once_with(channel="some_channel", payload="{}")
+
+
+async def test_listen_notify__gives_up_after_consecutive_failures(
+    fake_workspace: FakeWorkspace, mocker, monkeypatch
+):
+    monkeypatch.setattr(lakebase_connector, "LISTEN_RETRY_DELAY", 0)
+    monkeypatch.setattr(lakebase_connector, "LISTEN_MAX_ATTEMPTS", 3)
+    parent = mocker.patch.object(
+        psycopg_connector.PsycopgConnector,
+        "listen_notify",
+        side_effect=[
+            RuntimeError("LISTEN refused"),
+            RuntimeError("LISTEN refused"),
+            RuntimeError("LISTEN refused"),
+            asyncio.CancelledError(),  # only reached if it does not give up
+        ],
+    )
+    connector = lakebase.LakebaseConnector(
+        endpoint=ENDPOINT, workspace_client=fake_workspace
+    )
+
+    with pytest.raises(RuntimeError, match="LISTEN refused"):
+        await connector.listen_notify(
+            on_notification=mocker.AsyncMock(), channels=["some_channel"]
+        )
+
+    assert parent.call_count == 3
+
+
+async def test_listen_notify__failure_count_resets_after_healthy_run(
+    fake_workspace: FakeWorkspace, mocker, monkeypatch
+):
+    now = [0.0]
+    monkeypatch.setattr(lakebase_connector, "LISTEN_RETRY_DELAY", 0)
+    monkeypatch.setattr(lakebase_connector, "LISTEN_MAX_ATTEMPTS", 3)
+    monkeypatch.setattr(lakebase_connector, "monotonic", lambda: now[0])
+
+    def fail_quickly() -> None:
+        raise RuntimeError("transient")
+
+    def fail_after_healthy_run() -> None:
+        now[0] += lakebase_connector.LISTEN_HEALTHY_DURATION
+        raise RuntimeError("transient")
+
+    def stop() -> None:
+        raise asyncio.CancelledError
+
+    outcomes = iter(
+        [fail_quickly, fail_quickly, fail_after_healthy_run, fail_quickly, stop]
+    )
+
+    async def parent_listen_notify(self: Any, **kwargs: Any) -> None:
+        next(outcomes)()
+
+    monkeypatch.setattr(
+        psycopg_connector.PsycopgConnector, "listen_notify", parent_listen_notify
+    )
+    connector = lakebase.LakebaseConnector(
+        endpoint=ENDPOINT, workspace_client=fake_workspace
+    )
+
+    # Four failures in total, but never three in a row without a healthy run.
+    with pytest.raises(asyncio.CancelledError):
+        await connector.listen_notify(
+            on_notification=mocker.AsyncMock(), channels=["some_channel"]
+        )
