@@ -1,0 +1,167 @@
+from __future__ import annotations
+
+import asyncio
+import threading
+from typing import Any
+
+import packaging.version
+import pytest
+
+from procrastinate import exceptions, psycopg_connector, sync_psycopg_connector
+from procrastinate.contrib import lakebase
+from procrastinate.contrib.lakebase import credentials, lakebase_connector
+
+from .conftest import ENDPOINT, HOST, FakeWorkspace
+
+
+class FakeAsyncPool:
+    def __init__(self, **kwargs: Any) -> None:
+        self.init_kwargs = kwargs
+
+    async def open(self, wait: bool = False) -> None:
+        pass
+
+    async def close(self) -> None:
+        pass
+
+
+async def open_with_fake_pool(
+    workspace: FakeWorkspace, **kwargs: Any
+) -> lakebase.LakebaseConnector:
+    connector = lakebase.LakebaseConnector(
+        endpoint=ENDPOINT,
+        workspace_client=workspace,
+        pool_factory=FakeAsyncPool,
+        **kwargs,
+    )
+    await connector.open_async()
+    return connector
+
+
+async def test_open_async__pool_gets_credentials_and_pool_options(
+    fake_workspace: FakeWorkspace,
+):
+    connector = await open_with_fake_pool(fake_workspace, max_size=3)
+
+    pool_kwargs = connector.pool.init_kwargs  # type: ignore[attr-defined]
+    connection_kwargs = await pool_kwargs["kwargs"]()
+
+    assert isinstance(
+        connector.credential_provider, credentials.LakebaseCredentialProvider
+    )
+    assert pool_kwargs["max_size"] == 3
+    assert connection_kwargs["host"] == HOST
+    assert connection_kwargs["password"] == "token-1"
+
+
+def test_init__does_not_touch_the_network(fake_workspace: FakeWorkspace):
+    lakebase.LakebaseConnector(endpoint=ENDPOINT, workspace_client=fake_workspace)
+
+    assert fake_workspace.postgres.credential_calls == []
+    assert fake_workspace.postgres.endpoint_calls == []
+
+
+def test_init__forwards_provider_options(fake_workspace: FakeWorkspace):
+    connector = lakebase.LakebaseConnector(
+        endpoint=ENDPOINT,
+        database="jobs",
+        user="sp-id",
+        host="explicit.example.com",
+        workspace_client=fake_workspace,
+    )
+
+    result = connector.credential_provider()
+
+    assert (result["dbname"], result["user"], result["host"]) == (
+        "jobs",
+        "sp-id",
+        "explicit.example.com",
+    )
+
+
+@pytest.mark.parametrize("argument", ["conninfo", "kwargs"])
+def test_init__rejects_arguments_owned_by_the_provider(
+    fake_workspace: FakeWorkspace, argument: str
+):
+    with pytest.raises(TypeError, match=argument):
+        lakebase.LakebaseConnector(
+            endpoint=ENDPOINT, workspace_client=fake_workspace, **{argument: "x"}
+        )
+
+
+def test_init__rejects_old_psycopg_pool(fake_workspace: FakeWorkspace, monkeypatch):
+    monkeypatch.setattr(
+        psycopg_connector, "psycopg_pool_version", packaging.version.Version("3.2.6")
+    )
+
+    with pytest.raises(RuntimeError, match=r"psycopg_pool>=3\.3\.0"):
+        lakebase.LakebaseConnector(endpoint=ENDPOINT, workspace_client=fake_workspace)
+
+
+def test_init__unknown_psycopg_pool_version_is_accepted(
+    fake_workspace: FakeWorkspace, monkeypatch
+):
+    monkeypatch.setattr(psycopg_connector, "psycopg_pool_version", None)
+
+    lakebase.LakebaseConnector(endpoint=ENDPOINT, workspace_client=fake_workspace)
+
+
+def test_init__malformed_endpoint(fake_workspace: FakeWorkspace):
+    with pytest.raises(ValueError, match="projects/<project>/branches/<branch>"):
+        lakebase.LakebaseConnector(
+            endpoint="my-project", workspace_client=fake_workspace
+        )
+
+
+def test_get_sync_connector__pool_uses_the_same_provider(
+    fake_workspace: FakeWorkspace, mocker
+):
+    connection_pool = mocker.patch("psycopg_pool.ConnectionPool")
+    connector = lakebase.LakebaseConnector(
+        endpoint=ENDPOINT, workspace_client=fake_workspace
+    )
+
+    sync_connector = connector.get_sync_connector()
+    sync_connector.open()
+
+    assert isinstance(sync_connector, sync_psycopg_connector.SyncPsycopgConnector)
+    pool_kwargs = connection_pool.call_args.kwargs["kwargs"]
+    assert pool_kwargs is connector.credential_provider
+
+
+async def test_open_async__resolves_credentials_off_the_event_loop(
+    fake_workspace: FakeWorkspace,
+):
+    connector = await open_with_fake_pool(fake_workspace)
+
+    pool_kwargs = connector.pool.init_kwargs  # type: ignore[attr-defined]
+    await pool_kwargs["kwargs"]()
+
+    assert fake_workspace.postgres.mint_thread_ids != [threading.get_ident()]
+
+
+async def test_listen_notify__retries_after_failure(
+    fake_workspace: FakeWorkspace, mocker, monkeypatch
+):
+    monkeypatch.setattr(lakebase_connector, "LISTEN_RETRY_DELAY", 0)
+    parent = mocker.patch.object(
+        psycopg_connector.PsycopgConnector,
+        "listen_notify",
+        side_effect=[
+            RuntimeError("503 from the workspace"),
+            exceptions.ConnectorException(),
+            asyncio.CancelledError(),
+        ],
+    )
+    connector = lakebase.LakebaseConnector(
+        endpoint=ENDPOINT, workspace_client=fake_workspace
+    )
+
+    with pytest.raises(asyncio.CancelledError):
+        await connector.listen_notify(
+            on_notification=mocker.AsyncMock(), channels=iter(["some_channel"])
+        )
+
+    assert [call.kwargs["channels"] for call in parent.call_args_list] == [
+        ["some_channel"]
+    ] * 3
