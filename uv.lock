@@ -47,8 +47,25 @@ wheels = [
 
 [[package]]
 name = "alabaster"
+version = "0.7.16"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version == '3.12.*'",
+    "python_full_version < '3.12'",
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c9/3e/13dd8e5ed9094e734ac430b5d0eb4f2bb001708a8b7856cbf8e084e001ba/alabaster-0.7.16.tar.gz", hash = "sha256:75a8b99c28a5dad50dd7f8ccdd447a121ddb3892da9e53d1ca5cca3106d58d65", size = 23776, upload-time = "2024-01-10T00:56:10.189Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/32/34/d4e1c02d3bee589efb5dfa17f88ea08bdb3e3eac12bc475462aec52ed223/alabaster-0.7.16-py3-none-any.whl", hash = "sha256:b46733c07dce03ae4e150330b975c75737fa60f0a7c591b6c8bf4928a28e2c92", size = 13511, upload-time = "2024-01-10T00:56:08.388Z" },
+]
+
+[[package]]
+name = "alabaster"
 version = "1.0.0"
 source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version >= '3.15'",
+    "python_full_version >= '3.13' and python_full_version < '3.15'",
+]
 sdist = { url = "https://files.pythonhosted.org/packages/a6/f8/d9c74d0daf3f742840fd818d69cfae176fa332022fd44e3469487d5a9420/alabaster-1.0.0.tar.gz", hash = "sha256:c00dca57bca26fa62a6d7d0a9fcce65f3e026e9bfe33e9c538fd3fbb2144fd9e", size = 24210, upload-time = "2024-07-26T18:15:03.762Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/7e/b3/6b4067be973ae96ba0d615946e314c5ae35f9f993eca561b356540bb0c2b/alabaster-1.0.0-py3-none-any.whl", hash = "sha256:fc6786402dc3fcb2de3cabd5fe455a2db534b371124f1f21de8731783dec828b", size = 13929, upload-time = "2024-07-26T18:15:02.05Z" },
@@ -60,8 +77,8 @@ version = "1.20.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "mako" },
-    { name = "sqlalchemy", version = "2.0.58", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-13-procrastinate-sqlalchemy-2-0' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1'" },
-    { name = "sqlalchemy", version = "2.1.9", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-13-procrastinate-sqlalchemy-2-0' or extra == 'group-13-procrastinate-sqlalchemy-2-1' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1'" },
+    { name = "sqlalchemy", version = "2.0.58", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-13-procrastinate-sqlalchemy-2-0' or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1')" },
+    { name = "sqlalchemy", version = "2.1.9", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-13-procrastinate-sqlalchemy-2-0' or extra == 'group-13-procrastinate-sqlalchemy-2-1' or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1')" },
     { name = "typing-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/93/1c/00909e0fbebad2121d916fdcab044cae988146680e9ee4387ba25fef8747/alembic-1.20.1.tar.gz", hash = "sha256:83490def1f723413db5096591f7609ac52544805be93849170088ed04f5a2e0b", size = 2103576, upload-time = "2026-10-22T03:24:35.93Z" }
@@ -75,7 +92,7 @@ version = "4.16.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "idna" },
-    { name = "typing-extensions", marker = "python_full_version < '3.15' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
+    { name = "typing-extensions", marker = "python_full_version < '3.15'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a1/98/7e457a3b014976887a050561955c0b76e1e7e2d6e27b78ecef2ef80518f2/anyio-4.16.0.tar.gz", hash = "sha256:59bb03251907983d1603d27c3087ddb1e93299ea2163adcdba37899a4fb12ffb", size = 310971, upload-time = "2026-11-01T11:20:07.282Z" }
 wheels = [
@@ -402,7 +419,7 @@ name = "colorlog"
 version = "6.12.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
+    { name = "colorama", marker = "sys_platform == 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/8c/55/ba79756cb90c8d69d599d57785398ac87bba7b19c80e87f4e8a562197c93/colorlog-6.12.0.tar.gz", hash = "sha256:2a7924c1dadf18b22a0eb8b06d1c7b01d5341707ec1641eb6fcc4fde0c3e8e5f", size = 18151, upload-time = "2026-07-23T13:40:40.71Z" }
 wheels = [
@@ -573,15 +590,15 @@ name = "django"
 version = "5.2.19"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version < '3.12'",
     "python_full_version >= '3.15'",
     "python_full_version >= '3.13' and python_full_version < '3.15'",
     "python_full_version == '3.12.*'",
+    "python_full_version < '3.12'",
 ]
 dependencies = [
     { name = "asgiref", marker = "python_full_version < '3.12' or extra == 'group-13-procrastinate-django-5-2' or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1')" },
     { name = "sqlparse", marker = "python_full_version < '3.12' or extra == 'group-13-procrastinate-django-5-2' or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1')" },
-    { name = "tzdata", marker = "python_full_version < '3.12' and sys_platform == 'win32' or sys_platform == 'win32' and extra == 'group-13-procrastinate-django-5-2' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
+    { name = "tzdata", marker = "(python_full_version < '3.12' and sys_platform == 'win32') or (sys_platform == 'win32' and extra == 'group-13-procrastinate-django-5-2') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/02/29/a487a108caa76430c8b616aa90a6d09cf431306112c14093e6f0a7454e17/django-5.2.19.tar.gz", hash = "sha256:ad03d8abc51dbff95ebf34b27123cf0c26a3b62db7ba0cd520783686362533d1", size = 10969285, upload-time = "2026-11-03T15:22:09.468Z" }
 wheels = [
@@ -598,9 +615,9 @@ resolution-markers = [
     "python_full_version == '3.12.*'",
 ]
 dependencies = [
-    { name = "asgiref", marker = "python_full_version >= '3.12' and extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "sqlparse", marker = "python_full_version >= '3.12' and extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "tzdata", marker = "python_full_version >= '3.12' and sys_platform == 'win32' and extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
+    { name = "asgiref", marker = "(python_full_version >= '3.12' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1')" },
+    { name = "sqlparse", marker = "(python_full_version >= '3.12' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1')" },
+    { name = "tzdata", marker = "(python_full_version >= '3.12' and sys_platform == 'win32' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/fb/6a/9dd67bd0d1e3c610faf3d1fab5b233adca77735397807c7e4f438201a140/django-6.0.10.tar.gz", hash = "sha256:6005d030df924f85088454c18bd35dcf082b058aa355ad3df520d8de9aef9f41", size = 11007536, upload-time = "2026-11-03T15:21:49.768Z" }
 wheels = [
@@ -617,9 +634,9 @@ resolution-markers = [
     "python_full_version == '3.12.*'",
 ]
 dependencies = [
-    { name = "asgiref", marker = "python_full_version >= '3.12' and extra != 'group-13-procrastinate-django-5-2' and extra != 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "sqlparse", marker = "python_full_version >= '3.12' and extra != 'group-13-procrastinate-django-5-2' and extra != 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "tzdata", marker = "python_full_version >= '3.12' and sys_platform == 'win32' and extra != 'group-13-procrastinate-django-5-2' and extra != 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
+    { name = "asgiref", marker = "(python_full_version >= '3.12' and extra != 'group-13-procrastinate-django-5-2' and extra != 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1')" },
+    { name = "sqlparse", marker = "(python_full_version >= '3.12' and extra != 'group-13-procrastinate-django-5-2' and extra != 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1')" },
+    { name = "tzdata", marker = "(python_full_version >= '3.12' and sys_platform == 'win32' and extra != 'group-13-procrastinate-django-5-2' and extra != 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/55/79/49a609ea76ec51404b482932e33f1e6858946b920232c11b11a25bea3032/django-6.1.3.tar.gz", hash = "sha256:b5d2d9e35295065d13b1927b3f19a59bd119f737aa6299def14ccca1ae3c8c0d", size = 11306257, upload-time = "2026-11-03T15:21:26.142Z" }
 wheels = [
@@ -632,8 +649,8 @@ version = "6.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django", version = "5.2.19", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' or extra == 'group-13-procrastinate-django-5-2' or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1')" },
-    { name = "django", version = "6.0.10", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "django", version = "6.1.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and extra != 'group-13-procrastinate-django-5-2' and extra != 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
+    { name = "django", version = "6.0.10", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1')" },
+    { name = "django", version = "6.1.3", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and extra != 'group-13-procrastinate-django-5-2' and extra != 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1')" },
     { name = "django-stubs-ext" },
     { name = "types-pyyaml" },
     { name = "typing-extensions" },
@@ -649,8 +666,8 @@ version = "6.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django", version = "5.2.19", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' or extra == 'group-13-procrastinate-django-5-2' or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1')" },
-    { name = "django", version = "6.0.10", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "django", version = "6.1.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and extra != 'group-13-procrastinate-django-5-2' and extra != 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
+    { name = "django", version = "6.0.10", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1')" },
+    { name = "django", version = "6.1.3", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and extra != 'group-13-procrastinate-django-5-2' and extra != 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1')" },
     { name = "typing-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/d9/62/de532d58736d671b9ac0c0467909a9429758ae579d636e868ce74519566b/django_stubs_ext-6.1.2.tar.gz", hash = "sha256:2142da7fffbbe897ccecf9b4c97e09ea1a2e9291760b0a824b4c402b375ce6f9", size = 7221, upload-time = "2026-10-05T06:46:43.717Z" }
@@ -672,7 +689,7 @@ wheels = [
 
 [[package]]
 name = "doc8"
-version = "2.0.0"
+version = "0.11.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "docutils" },
@@ -680,18 +697,18 @@ dependencies = [
     { name = "restructuredtext-lint" },
     { name = "stevedore" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/92/91/88bb55225046a2ee9c2243d47346c78d2ed861c769168f451568625ad670/doc8-2.0.0.tar.gz", hash = "sha256:1267ad32758971fbcf991442417a3935c7bc9e52550e73622e0e56ba55ea1d40", size = 28436, upload-time = "2025-06-13T13:08:53.174Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e0/38/af1889fbcfae4b66eb936f0f43ceaa315b19b8d4ae1123e1bcab0d9d0738/doc8-0.11.2.tar.gz", hash = "sha256:c35a231f88f15c204659154ed3d499fa4d402d7e63d41cba7b54cf5e646123ab", size = 25898, upload-time = "2022-05-17T18:40:11.627Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a2/e9/90b7d243364d3dce38c8c2a1b8c103d7a8d1383c2b24c735fae0eee038dd/doc8-2.0.0-py3-none-any.whl", hash = "sha256:9862710027f793c25f9b1899150660e4bf1d4c9a6738742e71f32011e2e3f590", size = 25861, upload-time = "2025-06-13T13:08:51.839Z" },
+    { url = "https://files.pythonhosted.org/packages/73/c5/cab73b9e5d381a8fb4823ac99952cbf69fc45bb62774b89d772c5c389159/doc8-0.11.2-py3-none-any.whl", hash = "sha256:9187da8c9f115254bbe34f74e2bbbdd3eaa1b9e92efd19ccac7461e347b5055c", size = 24997, upload-time = "2022-05-17T18:40:09.66Z" },
 ]
 
 [[package]]
 name = "docutils"
-version = "0.21.2"
+version = "0.23.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/ae/ed/aefcc8cd0ba62a0560c3c18c33925362d46c6075480bfa4df87b28e169a9/docutils-0.21.2.tar.gz", hash = "sha256:3a6b18732edf182daa3cd12775bbb338cf5691468f91eeeb109deff6ebfa986f", size = 2204444, upload-time = "2024-04-23T18:57:18.24Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/aa/ff/f2b6db8d41a56842f480de6ee43f5112f5b40981d99327d3733731b1c376/docutils-0.23.1.tar.gz", hash = "sha256:8a83ac8810e41228b6f20e96a183abd2460a1757f78e2603e3d4b31fe7d29622", size = 2304939, upload-time = "2026-12-01T15:56:28.485Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8f/d7/9322c609343d929e75e7e5e6255e614fcc67572cfd083959cdef3b7aad79/docutils-0.21.2-py3-none-any.whl", hash = "sha256:dafca5b9e384f0e419294eb4d2ff9fa826435bf15f15b7bd45723e8ad76811b2", size = 587408, upload-time = "2024-04-23T18:57:14.835Z" },
+    { url = "https://files.pythonhosted.org/packages/be/fd/feddc9e9b09e73ae49bca0e684b3ac24527e8d14b19acdebb5d9ca25599d/docutils-0.23.1-py3-none-any.whl", hash = "sha256:08633ce67a7bf227823a363043f0b0e7b6d731e473276349f3a44f5cba39b0e4", size = 634982, upload-time = "2026-12-01T15:56:22.876Z" },
 ]
 
 [[package]]
@@ -1271,20 +1288,19 @@ alembic = [
 ]
 django = [
     { name = "django", version = "5.2.19", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' or extra == 'group-13-procrastinate-django-5-2' or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1')" },
-    { name = "django", version = "6.0.10", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "django", version = "6.1.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and extra != 'group-13-procrastinate-django-5-2' and extra != 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
+    { name = "django", version = "6.0.10", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1')" },
+    { name = "django", version = "6.1.3", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and extra != 'group-13-procrastinate-django-5-2' and extra != 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1')" },
 ]
 psycopg2 = [
     { name = "psycopg2-binary" },
 ]
 sphinx = [
-    { name = "sphinx", version = "9.0.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "sphinx", version = "9.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
+    { name = "sphinx", version = "3.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13'" },
     { name = "sphinx", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
 ]
 sqlalchemy = [
-    { name = "sqlalchemy", version = "2.0.58", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-13-procrastinate-sqlalchemy-2-0' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1'" },
-    { name = "sqlalchemy", version = "2.1.9", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-13-procrastinate-sqlalchemy-2-0' or extra == 'group-13-procrastinate-sqlalchemy-2-1' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1'" },
+    { name = "sqlalchemy", version = "2.0.58", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-13-procrastinate-sqlalchemy-2-0' or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1')" },
+    { name = "sqlalchemy", version = "2.1.9", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-13-procrastinate-sqlalchemy-2-0' or extra == 'group-13-procrastinate-sqlalchemy-2-1' or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1')" },
 ]
 
 [package.dev-dependencies]
@@ -1305,9 +1321,9 @@ django-6-1 = [
     { name = "django", version = "6.1.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' or (extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1')" },
 ]
 docs = [
-    { name = "django", version = "5.2.19", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.15' and extra == 'group-13-procrastinate-django-5-2' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "django", version = "6.0.10", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.15' and extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "django", version = "6.1.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.15' and extra != 'group-13-procrastinate-django-5-2' and extra != 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
+    { name = "django", version = "5.2.19", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.15' and extra == 'group-13-procrastinate-django-5-2') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1')" },
+    { name = "django", version = "6.0.10", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.15' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1')" },
+    { name = "django", version = "6.1.3", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.15' and extra != 'group-13-procrastinate-django-5-2' and extra != 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1')" },
     { name = "furo", marker = "python_full_version >= '3.15'" },
     { name = "myst-parser", marker = "python_full_version >= '3.15'" },
     { name = "sphinx", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.15'" },
@@ -1329,17 +1345,17 @@ pg-implem = [
     { name = "aiopg" },
     { name = "psycopg", extra = ["binary", "pool"] },
     { name = "psycopg2-binary" },
-    { name = "sqlalchemy", version = "2.0.58", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-13-procrastinate-sqlalchemy-2-0' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1'" },
-    { name = "sqlalchemy", version = "2.1.9", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-13-procrastinate-sqlalchemy-2-0' or extra == 'group-13-procrastinate-sqlalchemy-2-1' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1'" },
+    { name = "sqlalchemy", version = "2.0.58", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-13-procrastinate-sqlalchemy-2-0' or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1')" },
+    { name = "sqlalchemy", version = "2.1.9", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-13-procrastinate-sqlalchemy-2-0' or extra == 'group-13-procrastinate-sqlalchemy-2-1' or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1')" },
 ]
 release = [
     { name = "dunamai" },
 ]
 sqlalchemy-2-0 = [
-    { name = "sqlalchemy", version = "2.0.58", source = { registry = "https://pypi.org/simple" }, extra = ["asyncio"], marker = "extra == 'group-13-procrastinate-sqlalchemy-2-0' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1'" },
+    { name = "sqlalchemy", version = "2.0.58", source = { registry = "https://pypi.org/simple" }, extra = ["asyncio"], marker = "extra == 'group-13-procrastinate-sqlalchemy-2-0' or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1')" },
 ]
 sqlalchemy-2-1 = [
-    { name = "sqlalchemy", version = "2.1.9", source = { registry = "https://pypi.org/simple" }, extra = ["asyncio"], marker = "extra == 'group-13-procrastinate-sqlalchemy-2-1' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1'" },
+    { name = "sqlalchemy", version = "2.1.9", source = { registry = "https://pypi.org/simple" }, extra = ["asyncio"], marker = "extra == 'group-13-procrastinate-sqlalchemy-2-1' or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1')" },
 ]
 test = [
     { name = "alembic" },
@@ -1350,11 +1366,10 @@ test = [
     { name = "pytest-django" },
     { name = "pytest-mock" },
     { name = "results" },
-    { name = "sphinx", version = "9.0.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "sphinx", version = "9.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
+    { name = "sphinx", version = "3.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13'" },
     { name = "sphinx", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
-    { name = "sqlalchemy", version = "2.0.58", source = { registry = "https://pypi.org/simple" }, extra = ["asyncio"], marker = "extra == 'group-13-procrastinate-sqlalchemy-2-0' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1'" },
-    { name = "sqlalchemy", version = "2.1.9", source = { registry = "https://pypi.org/simple" }, extra = ["asyncio"], marker = "extra != 'group-13-procrastinate-sqlalchemy-2-0' or extra == 'group-13-procrastinate-sqlalchemy-2-1' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1'" },
+    { name = "sqlalchemy", version = "2.0.58", source = { registry = "https://pypi.org/simple" }, extra = ["asyncio"], marker = "extra == 'group-13-procrastinate-sqlalchemy-2-0' or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1')" },
+    { name = "sqlalchemy", version = "2.1.9", source = { registry = "https://pypi.org/simple" }, extra = ["asyncio"], marker = "extra != 'group-13-procrastinate-sqlalchemy-2-0' or extra == 'group-13-procrastinate-sqlalchemy-2-1' or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1')" },
 ]
 types = [
     { name = "django-stubs" },
@@ -1441,8 +1456,8 @@ name = "psycopg"
 version = "3.3.9"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "typing-extensions", marker = "python_full_version < '3.13' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "tzdata", marker = "sys_platform == 'win32' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
+    { name = "tzdata", marker = "sys_platform == 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/b4/74/ff710399dfa9fe9b546c2f5a05ea2f9b9d1dc2145c0b59e53a3fa2013679/psycopg-3.3.9.tar.gz", hash = "sha256:87c1d85c3e0e88e811d3c0b3808f947bd967c6faf34af6cd86fd021f77793d6c", size = 171122, upload-time = "2026-11-12T09:04:06.548Z" }
 wheels = [
@@ -1451,7 +1466,7 @@ wheels = [
 
 [package.optional-dependencies]
 binary = [
-    { name = "psycopg-binary", marker = "implementation_name != 'pypy' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
+    { name = "psycopg-binary", marker = "implementation_name != 'pypy'" },
 ]
 pool = [
     { name = "psycopg-pool" },
@@ -1617,7 +1632,7 @@ name = "pytest"
 version = "9.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
+    { name = "colorama", marker = "sys_platform == 'win32'" },
     { name = "iniconfig" },
     { name = "packaging" },
     { name = "pluggy" },
@@ -1634,7 +1649,7 @@ version = "1.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pytest" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/2c/de/80724f9b5b9eca1a654179cae6edc51aaa0a355a9834a736e2a188b91780/pytest_asyncio-1.5.0.tar.gz", hash = "sha256:92c8fa83ca419fd0d4bd6a34df6520dae435841d3733c319343249492adf37f7", size = 146227, upload-time = "2026-11-12T16:35:49.845Z" }
 wheels = [
@@ -1865,6 +1880,15 @@ wheels = [
 ]
 
 [[package]]
+name = "setuptools"
+version = "84.2.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/70/b3/c19426f783614d625699a4b247faf628ea9ab1db228674491767b417f9e1/setuptools-84.2.1.tar.gz", hash = "sha256:3ff8b3b5492a0aa66960f4419365a86b84e013070d4313e4d4a6894f5d64d6bc", size = 1230289, upload-time = "2026-10-20T19:01:37.742Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl", hash = "sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2", size = 876263, upload-time = "2026-10-20T19:01:35.678Z" },
+]
+
+[[package]]
 name = "snowballstemmer"
 version = "3.1.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1884,44 +1908,14 @@ wheels = [
 
 [[package]]
 name = "sphinx"
-version = "9.0.4"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "python_full_version < '3.12'",
-]
-dependencies = [
-    { name = "alabaster", marker = "python_full_version < '3.12' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "babel", marker = "python_full_version < '3.12' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "colorama", marker = "python_full_version < '3.12' and sys_platform == 'win32' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "docutils", marker = "python_full_version < '3.12' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "imagesize", marker = "python_full_version < '3.12' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "jinja2", marker = "python_full_version < '3.12' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "packaging", marker = "python_full_version < '3.12' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "pygments", marker = "python_full_version < '3.12' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "requests", marker = "python_full_version < '3.12' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "roman-numerals", marker = "python_full_version < '3.12' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "snowballstemmer", marker = "python_full_version < '3.12' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "sphinxcontrib-applehelp", marker = "python_full_version < '3.12' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "sphinxcontrib-devhelp", marker = "python_full_version < '3.12' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "sphinxcontrib-htmlhelp", marker = "python_full_version < '3.12' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "sphinxcontrib-jsmath", marker = "python_full_version < '3.12' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "sphinxcontrib-qthelp", marker = "python_full_version < '3.12' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "sphinxcontrib-serializinghtml", marker = "python_full_version < '3.12' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/42/50/a8c6ccc36d5eacdfd7913ddccd15a9cee03ecafc5ee2bc40e1f168d85022/sphinx-9.0.4.tar.gz", hash = "sha256:594ef59d042972abbc581d8baa577404abe4e6c3b04ef61bd7fc2acbd51f3fa3", size = 8710502, upload-time = "2025-12-04T07:45:27.343Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/c6/3f/4bbd76424c393caead2e1eb89777f575dee5c8653e2d4b6afd7a564f5974/sphinx-9.0.4-py3-none-any.whl", hash = "sha256:5bebc595a5e943ea248b99c13814c1c5e10b3ece718976824ffa7959ff95fffb", size = 3917713, upload-time = "2025-12-04T07:45:24.944Z" },
-]
-
-[[package]]
-name = "sphinx"
-version = "9.1.1"
+version = "3.5.3"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version == '3.12.*'",
+    "python_full_version < '3.12'",
 ]
 dependencies = [
-    { name = "alabaster" },
+    { name = "alabaster", version = "0.7.16", source = { registry = "https://pypi.org/simple" } },
     { name = "babel" },
     { name = "colorama", marker = "sys_platform == 'win32'" },
     { name = "docutils" },
@@ -1930,7 +1924,7 @@ dependencies = [
     { name = "packaging" },
     { name = "pygments" },
     { name = "requests" },
-    { name = "roman-numerals" },
+    { name = "setuptools" },
     { name = "snowballstemmer" },
     { name = "sphinxcontrib-applehelp" },
     { name = "sphinxcontrib-devhelp" },
@@ -1939,9 +1933,9 @@ dependencies = [
     { name = "sphinxcontrib-qthelp" },
     { name = "sphinxcontrib-serializinghtml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fc/73/567727fc8c8d85bc3adc88a246e12937cfda8d565cf1d80e85bceaa61fe5/sphinx-9.1.1.tar.gz", hash = "sha256:48b627f02908f22c601b3ba9c7b17265b4f315dd05c8bc64cd4da41183f44fbc", size = 8725638, upload-time = "2026-10-20T00:41:13.96Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/47/8c/b8edf8b293613057355d45365201d9e98560a484a9c177934a6f25115826/Sphinx-3.5.3.tar.gz", hash = "sha256:ce9c228456131bab09a3d7d10ae58474de562a6f79abb3dc811ae401cf8c1abc", size = 5907994, upload-time = "2021-03-20T14:03:51.613Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/47/18/3c66ea76da7de47e716b181c35bdbfafbd5e9af0bb247b14578e9de348e9/sphinx-9.1.1-py3-none-any.whl", hash = "sha256:f8b60013ce25017be41a509e5c2d265bc1918410061315c36b809c7f335646c0", size = 3923559, upload-time = "2026-10-20T00:41:11.288Z" },
+    { url = "https://files.pythonhosted.org/packages/47/df/e29b7ea618ed58fd358dd298a48f7e8e89df66715ffa1151d99ddd772b0d/Sphinx-3.5.3-py3-none-any.whl", hash = "sha256:3f01732296465648da43dec8fb40dc451ba79eb3e2cc5c6d79005fd98197107d", size = 2777095, upload-time = "2021-03-20T14:03:48.875Z" },
 ]
 
 [[package]]
@@ -1953,7 +1947,7 @@ resolution-markers = [
     "python_full_version >= '3.13' and python_full_version < '3.15'",
 ]
 dependencies = [
-    { name = "alabaster" },
+    { name = "alabaster", version = "1.0.0", source = { registry = "https://pypi.org/simple" } },
     { name = "babel" },
     { name = "colorama", marker = "sys_platform == 'win32'" },
     { name = "docutils" },
@@ -2108,8 +2102,8 @@ resolution-markers = [
     "python_full_version < '3.12'",
 ]
 dependencies = [
-    { name = "greenlet", marker = "(platform_machine == 'AMD64' or platform_machine == 'WIN32' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'ppc64le' or platform_machine == 'win32' or platform_machine == 'x86_64') and extra == 'group-13-procrastinate-sqlalchemy-2-0' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1' or extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1'" },
-    { name = "typing-extensions", marker = "extra == 'group-13-procrastinate-sqlalchemy-2-0' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1'" },
+    { name = "greenlet", marker = "(platform_machine == 'AMD64' and extra == 'group-13-procrastinate-sqlalchemy-2-0') or (platform_machine == 'WIN32' and extra == 'group-13-procrastinate-sqlalchemy-2-0') or (platform_machine == 'aarch64' and extra == 'group-13-procrastinate-sqlalchemy-2-0') or (platform_machine == 'amd64' and extra == 'group-13-procrastinate-sqlalchemy-2-0') or (platform_machine == 'ppc64le' and extra == 'group-13-procrastinate-sqlalchemy-2-0') or (platform_machine == 'win32' and extra == 'group-13-procrastinate-sqlalchemy-2-0') or (platform_machine == 'x86_64' and extra == 'group-13-procrastinate-sqlalchemy-2-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-sqlalchemy-2-0' and extra == 'group-13-procrastinate-sqlalchemy-2-1')" },
+    { name = "typing-extensions", marker = "extra == 'group-13-procrastinate-sqlalchemy-2-0' or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/74/9a/8d798711d1e56fa5f51152c228c2e0a8f03c95f3d59c969dd720ed492b83/sqlalchemy-2.0.58.tar.gz", hash = "sha256:2acdcec9836b7c1514a9ad426e7731669a1186d96481a2e82c50bf2aebb49061", size = 10031998, upload-time = "2026-11-16T20:40:44.535Z" }
 wheels = [
@@ -2153,7 +2147,7 @@ wheels = [
 
 [package.optional-dependencies]
 asyncio = [
-    { name = "greenlet", marker = "extra == 'group-13-procrastinate-sqlalchemy-2-0' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1'" },
+    { name = "greenlet", marker = "extra == 'group-13-procrastinate-sqlalchemy-2-0' or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1')" },
 ]
 
 [[package]]
@@ -2167,7 +2161,7 @@ resolution-markers = [
     "python_full_version < '3.12'",
 ]
 dependencies = [
-    { name = "typing-extensions", marker = "extra != 'group-13-procrastinate-sqlalchemy-2-0' or extra == 'group-13-procrastinate-sqlalchemy-2-1' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1'" },
+    { name = "typing-extensions", marker = "extra != 'group-13-procrastinate-sqlalchemy-2-0' or extra == 'group-13-procrastinate-sqlalchemy-2-1' or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/3f/69/b87a540f6888ebc1f63a6e6138e8dc0827331a9be7c5eb15e3bd40a76281/sqlalchemy-2.1.9.tar.gz", hash = "sha256:d700a8b2edfb26282a470333d6bc4a454c4acda4d201a3bea7b72fa76c217d28", size = 10657094, upload-time = "2026-11-16T21:01:00.284Z" }
 wheels = [
@@ -2246,7 +2240,7 @@ wheels = [
 
 [package.optional-dependencies]
 asyncio = [
-    { name = "greenlet", marker = "extra != 'group-13-procrastinate-sqlalchemy-2-0' or extra == 'group-13-procrastinate-sqlalchemy-2-1' or extra == 'group-13-procrastinate-django-5-2' and (extra == 'group-13-procrastinate-django-6-0' or extra == 'group-13-procrastinate-django-6-1') or extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1'" },
+    { name = "greenlet", marker = "extra != 'group-13-procrastinate-sqlalchemy-2-0' or extra == 'group-13-procrastinate-sqlalchemy-2-1' or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-0') or (extra == 'group-13-procrastinate-django-5-2' and extra == 'group-13-procrastinate-django-6-1') or (extra == 'group-13-procrastinate-django-6-0' and extra == 'group-13-procrastinate-django-6-1')" },
 ]
 
 [[package]]
