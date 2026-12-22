@@ -67,16 +67,18 @@ def test_init__forwards_provider_options(fake_workspace: FakeWorkspace):
         database="jobs",
         user="sp-id",
         host="explicit.example.com",
+        sslrootcert="/etc/company/ca.pem",
         workspace_client=fake_workspace,
     )
 
     result = connector.credential_provider()
 
-    assert (result["dbname"], result["user"], result["host"]) == (
-        "jobs",
-        "sp-id",
-        "explicit.example.com",
-    )
+    assert (
+        result["dbname"],
+        result["user"],
+        result["host"],
+        result["sslrootcert"],
+    ) == ("jobs", "sp-id", "explicit.example.com", "/etc/company/ca.pem")
 
 
 @pytest.mark.parametrize("argument", ["conninfo", "kwargs"])
@@ -165,3 +167,34 @@ async def test_listen_notify__retries_after_failure(
     assert [call.kwargs["channels"] for call in parent.call_args_list] == [
         ["some_channel"]
     ] * 3
+
+
+async def test_listen_notify__callback_errors_propagate(
+    fake_workspace: FakeWorkspace, mocker, monkeypatch
+):
+    monkeypatch.setattr(lakebase_connector, "LISTEN_RETRY_DELAY", 0)
+    parent_calls: list[list[str]] = []
+
+    async def parent_listen_notify(
+        self: Any, on_notification: Any, channels: list[str]
+    ) -> None:
+        parent_calls.append(channels)
+        if len(parent_calls) > 1:  # a retry: end the loop instead of hanging
+            raise asyncio.CancelledError
+        await on_notification(channel="some_channel", payload="{}")
+
+    monkeypatch.setattr(
+        psycopg_connector.PsycopgConnector, "listen_notify", parent_listen_notify
+    )
+    on_notification = mocker.AsyncMock(side_effect=ValueError("bad payload"))
+    connector = lakebase.LakebaseConnector(
+        endpoint=ENDPOINT, workspace_client=fake_workspace
+    )
+
+    with pytest.raises(ValueError, match="bad payload"):
+        await connector.listen_notify(
+            on_notification=on_notification, channels=["some_channel"]
+        )
+
+    assert parent_calls == [["some_channel"]]
+    on_notification.assert_awaited_once_with(channel="some_channel", payload="{}")

@@ -18,6 +18,16 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 LISTEN_RETRY_DELAY = 5.0  # seconds
+
+
+class _NotificationCallbackError(Exception):
+    """Carries an exception raised by the notification callback."""
+
+    def __init__(self, original: Exception) -> None:
+        super().__init__(original)
+        self.original = original
+
+
 MIN_PSYCOPG_POOL_VERSION = packaging.version.Version("3.3.0")
 RESERVED_ARGUMENTS = ("conninfo", "kwargs")
 
@@ -32,6 +42,7 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
         host: str | None = None,
         workspace_client: Any | None = None,
         refresh_margin: datetime.timedelta = credentials.DEFAULT_REFRESH_MARGIN,
+        sslrootcert: str | None = None,
         **kwargs: Any,
     ) -> None:
         """
@@ -58,6 +69,10 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
             ``WorkspaceClient()``.
         refresh_margin :
             How long before expiry a cached credential stops being reused.
+        sslrootcert :
+            CA certificate file used to verify the server. Defaults to the
+            ``certifi`` bundle. The server's certificate and hostname are
+            always verified (``sslmode=verify-full``).
         kwargs :
             Passed to `PsycopgConnector` (``json_dumps``, ``json_loads``,
             ``pool_factory`` and pool arguments such as ``max_size``).
@@ -80,6 +95,7 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
             host=host,
             workspace_client=workspace_client,
             refresh_margin=refresh_margin,
+            sslrootcert=sslrootcert,
         )
         super().__init__(kwargs=self.credential_provider, **kwargs)
 
@@ -100,12 +116,23 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
         # A failure to reconnect (endpoint resuming from scale to zero, or a
         # transient error while generating a credential) must not stop the
         # worker, which keeps polling for jobs in the meantime.
+        # Errors raised by the callback are not connection failures: they
+        # propagate, as they do with PsycopgConnector.
         channel_names = list(channels)
+
+        async def tagged_on_notification(*, channel: str, payload: str) -> None:
+            try:
+                await on_notification(channel=channel, payload=payload)
+            except Exception as exc:
+                raise _NotificationCallbackError(exc) from exc
+
         while True:
             try:
                 await super().listen_notify(
-                    on_notification=on_notification, channels=channel_names
+                    on_notification=tagged_on_notification, channels=channel_names
                 )
+            except _NotificationCallbackError as exc:
+                raise exc.original from None
             except Exception:
                 logger.warning(
                     "Lakebase listener failed, retrying in %s seconds",

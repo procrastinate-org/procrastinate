@@ -12,15 +12,18 @@ from typing import TYPE_CHECKING, Any
 from procrastinate import exceptions, utils
 
 if TYPE_CHECKING:
+    import certifi
     import databricks.sdk as databricks_sdk
 else:
     (databricks_sdk,) = utils.import_or_wrapper("databricks.sdk")
+    (certifi,) = utils.import_or_wrapper("certifi")
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_DATABASE = "databricks_postgres"
 DEFAULT_REFRESH_MARGIN = datetime.timedelta(minutes=5)
-SSL_MODE = "require"
+# Verify the certificate and the hostname: the password is an OAuth token.
+SSL_MODE = "verify-full"
 ENDPOINT_FORMAT = "projects/<project>/branches/<branch>/endpoints/<endpoint>"
 # Lakebase resource IDs: 1-63 lowercase letters, digits or hyphens, starting
 # with a letter.
@@ -43,9 +46,12 @@ class LakebaseCredentialProvider:
     Lakebase endpoint, with a short-lived OAuth token as the password.
 
     The token is cached and renewed ``refresh_margin`` before it expires. The
-    provider is thread-safe and synchronous, so the same instance can be given
-    to both ``psycopg_pool.ConnectionPool`` and ``AsyncConnectionPool`` as
-    their ``kwargs`` argument.
+    provider is thread-safe and synchronous. It can be given directly to
+    ``psycopg_pool.ConnectionPool`` as its ``kwargs`` argument. Calling it can
+    make blocking HTTP requests, so for ``AsyncConnectionPool`` pass an async
+    wrapper that runs it in a thread, such as
+    ``async def kwargs(): return await asyncio.to_thread(provider)``.
+    `LakebaseConnector` does this for you.
 
     Parameters
     ----------
@@ -63,6 +69,11 @@ class LakebaseCredentialProvider:
         which uses the SDK's default authentication chain.
     refresh_margin :
         How long before expiry a cached token stops being reused.
+    sslrootcert :
+        CA certificate file used to verify the server. Defaults to the
+        ``certifi`` bundle. The server's certificate and hostname are always
+        verified (``sslmode=verify-full``), so the OAuth token is only sent to
+        the genuine Lakebase endpoint.
     clock :
         Function returning the current time as epoch seconds.
     """
@@ -76,6 +87,7 @@ class LakebaseCredentialProvider:
         host: str | None = None,
         workspace_client: Any | None = None,
         refresh_margin: datetime.timedelta = DEFAULT_REFRESH_MARGIN,
+        sslrootcert: str | None = None,
         clock: Callable[[], float] = time.time,
     ) -> None:
         if not ENDPOINT_PATTERN.fullmatch(endpoint):
@@ -89,6 +101,8 @@ class LakebaseCredentialProvider:
         if workspace_client is None:
             # Fail here rather than at the first connection if the SDK is missing.
             _ = databricks_sdk.WorkspaceClient
+        # certifi.where() only locates a file; it fails here if certifi is missing.
+        self._sslrootcert = sslrootcert if sslrootcert is not None else certifi.where()
         self._endpoint = endpoint
         self._database = database
         self._user = user
@@ -110,6 +124,7 @@ class LakebaseCredentialProvider:
             "user": user,
             "password": token,
             "sslmode": SSL_MODE,
+            "sslrootcert": self._sslrootcert,
         }
 
     def _workspace(self) -> Any:

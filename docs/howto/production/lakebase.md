@@ -47,6 +47,13 @@ the Databricks UI). The other parameters are optional:
   Databricks App or job).
 - `refresh_margin`: how long before expiry a credential stops being reused,
   five minutes by default.
+- `sslrootcert`: the CA certificate file used to verify the server, the
+  [certifi](https://pypi.org/project/certifi/) bundle by default. Set it if
+  your network intercepts TLS with its own certificate authority.
+
+The connector always verifies the server's certificate and hostname
+(`sslmode=verify-full`), so the OAuth token is only ever sent to the Lakebase
+endpoint.
 
 Any other keyword argument is passed to
 {py:class}`procrastinate.PsycopgConnector`, for example `max_size`. `conninfo`

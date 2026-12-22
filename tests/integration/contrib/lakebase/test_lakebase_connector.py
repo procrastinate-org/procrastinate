@@ -49,6 +49,14 @@ async def lakebase_app():
         yield app
 
 
+async def delete_jobs(app: procrastinate.App, job_ids: list[int]) -> None:
+    # Finished jobs are kept by default; remove what this test created.
+    if job_ids:
+        await app.connector.execute_query_async(
+            "DELETE FROM procrastinate_jobs WHERE id = ANY(%(ids)s)", ids=job_ids
+        )
+
+
 async def wait_until_listening(app: procrastinate.App, queue: str) -> None:
     # The listener's connection shows its LISTEN statement as its last query.
     pattern = f"LISTEN %procrastinate_queue_v1#{queue}%"
@@ -64,11 +72,12 @@ async def wait_until_listening(app: procrastinate.App, queue: str) -> None:
 async def test_worker_runs_job_through_notify(lakebase_app: procrastinate.App):
     # A queue name unique to this run keeps leftovers of earlier runs out.
     queue = f"lakebase_{uuid.uuid4().hex[:12]}"
-    ran = asyncio.Event()
+    ran: dict[str, asyncio.Event] = {"warmup": asyncio.Event(), "job": asyncio.Event()}
+    job_ids: list[int] = []
 
     @lakebase_app.task(queue=queue, name=f"task_{queue}")
-    async def mark_done() -> None:
-        ran.set()
+    async def mark_done(label: str) -> None:
+        ran[label].set()
 
     worker = asyncio.create_task(
         lakebase_app.run_worker_async(
@@ -79,13 +88,18 @@ async def test_worker_runs_job_through_notify(lakebase_app: procrastinate.App):
     )
     try:
         await wait_until_listening(lakebase_app, queue)
-        await asyncio.sleep(1)  # let the worker's initial fetch finish
-        await mark_done.defer_async()
+        # Once a warm-up job has run, the worker has finished its initial
+        # fetch and is idle, so the next job can only arrive through NOTIFY.
+        job_ids.append(await mark_done.defer_async(label="warmup"))
+        await asyncio.wait_for(ran["warmup"].wait(), timeout=NOTIFY_DEADLINE)
+        await asyncio.sleep(1)  # let the worker go back to waiting
+        job_ids.append(await mark_done.defer_async(label="job"))
         # Polling is 120 s, so finishing in time proves NOTIFY delivery.
-        await asyncio.wait_for(ran.wait(), timeout=NOTIFY_DEADLINE)
+        await asyncio.wait_for(ran["job"].wait(), timeout=NOTIFY_DEADLINE)
     finally:
         worker.cancel()
         await asyncio.gather(worker, return_exceptions=True)
+        await delete_jobs(lakebase_app, job_ids)
 
     connector = lakebase_app.connector
     assert isinstance(connector, lakebase.LakebaseConnector)
@@ -104,8 +118,10 @@ def test_sync_defer(lakebase_app: procrastinate.App):
 
     job_id = noop.defer()
 
-    jobs = lakebase_app.job_manager.list_jobs(id=job_id)
-    assert [(job.queue, job.task_name, job.status) for job in jobs] == [
-        (queue, f"task_{queue}", "todo")
-    ]
-    assert lakebase_app.job_manager.cancel_job_by_id(job_id, delete_job=True)
+    try:
+        jobs = lakebase_app.job_manager.list_jobs(id=job_id)
+        assert [(job.queue, job.task_name, job.status) for job in jobs] == [
+            (queue, f"task_{queue}", "todo")
+        ]
+    finally:
+        lakebase_app.job_manager.cancel_job_by_id(job_id, delete_job=True)

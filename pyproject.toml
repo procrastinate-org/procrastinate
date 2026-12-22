@@ -40,7 +40,7 @@ sqlalchemy = ["sqlalchemy~=2.0"]
 aiopg = ["aiopg", "psycopg2-binary"]
 psycopg2 = ["psycopg2-binary"]
 sphinx = ["sphinx"]
-lakebase = ["databricks-sdk>=0.81", "psycopg_pool>=3.3"]
+lakebase = ["databricks-sdk>=0.81", "psycopg_pool>=3.3", "certifi"]
 
 [project.urls]
 homepage = "https://procrastinate.readthedocs.io/"

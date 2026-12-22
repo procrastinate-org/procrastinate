@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime
 import threading
 
+import certifi
 import pytest
 
 from procrastinate import exceptions
@@ -30,7 +31,8 @@ def test_call__returns_connection_kwargs(fake_workspace: FakeWorkspace):
         "dbname": "databricks_postgres",
         "user": USER,
         "password": "token-1",
-        "sslmode": "require",
+        "sslmode": "verify-full",
+        "sslrootcert": certifi.where(),
     }
 
 
@@ -258,3 +260,29 @@ def test_provider_state_repr_does_not_contain_the_token(
     provider()
 
     assert "token-1" not in repr(vars(provider))
+
+
+def test_call__custom_sslrootcert(fake_workspace: FakeWorkspace):
+    provider = make_provider(fake_workspace, sslrootcert="/etc/company/ca.pem")
+
+    result = provider()
+
+    assert (result["sslmode"], result["sslrootcert"]) == (
+        "verify-full",
+        "/etc/company/ca.pem",
+    )
+
+
+def test_init__missing_certifi_raises_without_sslrootcert(
+    fake_workspace: FakeWorkspace, monkeypatch
+):
+    class MissingCertifi:
+        def __getattr__(self, item: str):
+            raise ImportError("No module named 'certifi'")
+
+    monkeypatch.setattr(credentials, "certifi", MissingCertifi())
+
+    with pytest.raises(ImportError, match="certifi"):
+        make_provider(fake_workspace)
+    # An explicit CA file does not need certifi.
+    make_provider(fake_workspace, sslrootcert="/etc/company/ca.pem")
