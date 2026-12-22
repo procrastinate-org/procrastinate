@@ -35,7 +35,8 @@ app = procrastinate.App(
 `endpoint` is the resource path of the Lakebase endpoint (called a *compute* in
 the Databricks UI). It must be a read-write endpoint: Procrastinate writes to
 the database, so a read replica is rejected when the connector looks up its
-host. The other parameters are optional:
+host. If you pass `host` yourself, there is no lookup and so no check: make sure
+it is the host of a read-write endpoint. The other parameters are optional:
 
 - `database`: the Postgres database, `databricks_postgres` by default.
 - `user`: the Postgres role. By default this is the identity the Databricks SDK
@@ -88,7 +89,10 @@ attempts it gives up and the worker stops, as it would with
 {py:class}`procrastinate.PsycopgConnector`. That takes about a minute when
 attempts fail straight away, and longer when each attempt waits for a timeout.
 A listener that has been receiving notifications for a minute starts the count
-again from zero.
+again from zero. The limit applies to attempts that fail to connect or
+subscribe: once `LISTEN` has succeeded, a dropped connection is reconnected
+straight away, as with {py:class}`procrastinate.PsycopgConnector`, and does not
+count.
 
 Lakebase suspends an endpoint after it has been idle for the configured
 timeout. A running worker holds connections and polls for jobs every

@@ -66,7 +66,9 @@ class LakebaseCredentialProvider:
     user :
         Postgres role. Defaults to the identity of the workspace client.
     host :
-        Endpoint hostname. Defaults to a lookup through the workspace client.
+        Endpoint hostname. Defaults to a lookup through the workspace client,
+        which also checks that the endpoint is read-write. An explicit host
+        skips that check.
     workspace_client :
         A ``databricks.sdk.WorkspaceClient``. Defaults to ``WorkspaceClient()``,
         which uses the SDK's default authentication chain.

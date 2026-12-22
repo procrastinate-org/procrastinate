@@ -22,7 +22,10 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 LISTEN_RETRY_DELAY = 5.0  # seconds
-# Consecutive listener failures tolerated before giving up (about a minute).
+# Consecutive listener attempts that fail to connect or subscribe, tolerated
+# before giving up (about a minute when they fail straight away). Once LISTEN
+# has succeeded, PsycopgConnector reconnects dropped connections itself; those
+# reconnects are not counted.
 LISTEN_MAX_ATTEMPTS = 12
 # A listener connection that received notifications for at least this long
 # before failing was healthy: the failure count starts again from zero.
@@ -85,7 +88,9 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
         user :
             Postgres role. Defaults to the identity of the workspace client.
         host :
-            Endpoint hostname. Defaults to a lookup through the workspace client.
+            Endpoint hostname. Defaults to a lookup through the workspace client,
+            which also checks that the endpoint is read-write. An explicit host
+            skips that check.
         workspace_client :
             A ``databricks.sdk.WorkspaceClient``. Defaults to
             ``WorkspaceClient()``.
@@ -138,6 +143,9 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
 
     async def close_async(self) -> None:
         await super().close_async()
+        # A Databricks SDK call already running on the credential thread is not
+        # interrupted: it finishes in the background, and reopening this
+        # connector may wait for it, as the provider serializes its calls.
         if self._credentials_executor is not None:
             self._credentials_executor.shutdown(wait=False)
             self._credentials_executor = None

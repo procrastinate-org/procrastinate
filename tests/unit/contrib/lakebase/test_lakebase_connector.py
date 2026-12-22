@@ -148,12 +148,14 @@ async def test_open_async__resolves_credentials_off_the_event_loop(
 
 async def test_open_async__works_again_after_close(fake_workspace: FakeWorkspace):
     connector = await open_with_fake_pool(fake_workspace)
+    # Resolve once, so the credential thread exists and close shuts it down.
+    await connector.pool.init_kwargs["kwargs"]()  # type: ignore[attr-defined]
     await connector.close_async()
 
     await connector.open_async()
     pool_kwargs = connector.pool.init_kwargs  # type: ignore[attr-defined]
 
-    assert (await pool_kwargs["kwargs"]())["password"] == "token-1"
+    assert (await pool_kwargs["kwargs"]())["password"] == "token-2"
 
 
 async def test_listen_notify__retries_after_failure(
