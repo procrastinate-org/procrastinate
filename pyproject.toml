@@ -60,6 +60,7 @@ pg_implem = ["aiopg", "sqlalchemy", "psycopg2-binary", "psycopg[binary,pool]"]
 test = [
     "alembic",
     "asyncpg",
+    "certifi",
     "databricks-sdk>=0.81",
     "pytest-asyncio",
     "pytest-benchmark",

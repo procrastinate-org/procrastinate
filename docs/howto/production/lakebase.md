@@ -33,7 +33,9 @@ app = procrastinate.App(
 ```
 
 `endpoint` is the resource path of the Lakebase endpoint (called a *compute* in
-the Databricks UI). The other parameters are optional:
+the Databricks UI). It must be a read-write endpoint: Procrastinate writes to
+the database, so a read replica is rejected when the connector looks up its
+host. The other parameters are optional:
 
 - `database`: the Postgres database, `databricks_postgres` by default.
 - `user`: the Postgres role. By default this is the identity the Databricks SDK
@@ -77,11 +79,16 @@ granted access to them by the owning role.
 
 When a Lakebase endpoint suspends, its connections are closed. The connector
 needs no configuration for this: the pool replaces dead connections and each
-new connection gets a valid credential. If the listener cannot reconnect, it
-logs a warning and tries again every 5 seconds while the worker keeps polling
-for jobs. After about a minute of consecutive failures it gives up and the
-worker stops, as it would with {py:class}`procrastinate.PsycopgConnector`. The first query after a suspension is slower while the
-endpoint resumes.
+new connection gets a valid credential. The first query after a suspension is
+slower while the endpoint resumes.
+
+If the listener cannot reconnect, it logs a warning and tries again every 5
+seconds while the worker keeps polling for jobs. After 12 consecutive failed
+attempts it gives up and the worker stops, as it would with
+{py:class}`procrastinate.PsycopgConnector`. That takes about a minute when
+attempts fail straight away, and longer when each attempt waits for a timeout.
+A listener that has been receiving notifications for a minute starts the count
+again from zero.
 
 Lakebase suspends an endpoint after it has been idle for the configured
 timeout. A running worker holds connections and polls for jobs every
@@ -90,8 +97,25 @@ stay active for as long as a worker is running.
 
 ## Troubleshooting
 
-If the app cannot authenticate when it opens (a wrong endpoint, or no access to
-the workspace), opening fails with a `psycopg_pool.PoolTimeout` after the
-pool's timeout, as it does for wrong credentials with any Postgres server. The
-reason is logged by `procrastinate.contrib.lakebase.credentials` at error
-level.
+If the app cannot connect when it opens, opening fails with a
+`psycopg_pool.PoolTimeout` after the pool's timeout (30 seconds by default), as
+it does for wrong credentials with any Postgres server. `psycopg_pool` logs
+each failed attempt as a warning. When the failure comes from the Databricks
+SDK, `procrastinate.contrib.lakebase.credentials` also logs which call failed.
+
+Errors the Databricks SDK does not retry, such as a wrong endpoint or missing
+permissions, are logged straight away. Transient errors, such as the workspace
+being unavailable, are retried by the SDK for up to its retry timeout (5
+minutes by default) before they are logged, so the pool may time out first. To
+fail sooner, pass a `workspace_client` configured with a lower
+`retry_timeout_seconds`:
+
+```python
+from databricks.sdk import WorkspaceClient
+from databricks.sdk.config import Config
+
+connector = LakebaseConnector(
+    endpoint="projects/my-project/branches/production/endpoints/primary",
+    workspace_client=WorkspaceClient(config=Config(retry_timeout_seconds=30)),
+)
+```

@@ -140,6 +140,20 @@ async def test_open_async__resolves_credentials_off_the_event_loop(
     await pool_kwargs["kwargs"]()
 
     assert fake_workspace.postgres.mint_thread_ids != [threading.get_ident()]
+    # A dedicated thread: a stalled SDK call cannot exhaust the event loop's
+    # default executor, which psycopg also uses for DNS lookups.
+    [thread_name] = fake_workspace.postgres.mint_thread_names
+    assert thread_name.startswith("lakebase-credentials")
+
+
+async def test_open_async__works_again_after_close(fake_workspace: FakeWorkspace):
+    connector = await open_with_fake_pool(fake_workspace)
+    await connector.close_async()
+
+    await connector.open_async()
+    pool_kwargs = connector.pool.init_kwargs  # type: ignore[attr-defined]
+
+    assert (await pool_kwargs["kwargs"]())["password"] == "token-1"
 
 
 async def test_listen_notify__retries_after_failure(
@@ -238,22 +252,31 @@ async def test_listen_notify__failure_count_resets_after_healthy_run(
     def fail_quickly() -> None:
         raise RuntimeError("transient")
 
-    def fail_after_healthy_run() -> None:
-        now[0] += lakebase_connector.LISTEN_HEALTHY_DURATION
-        raise RuntimeError("transient")
+    healthy = object()
 
     def stop() -> None:
         raise asyncio.CancelledError
 
-    outcomes = iter(
-        [fail_quickly, fail_quickly, fail_after_healthy_run, fail_quickly, stop]
-    )
+    outcomes = iter([fail_quickly, fail_quickly, healthy, fail_quickly, stop])
+
+    async def parent_loop_notify(self: Any, **kwargs: Any) -> None:
+        now[0] += lakebase_connector.LISTEN_HEALTHY_DURATION  # listened a minute
+        raise RuntimeError("connection lost")
 
     async def parent_listen_notify(self: Any, **kwargs: Any) -> None:
-        next(outcomes)()
+        outcome = next(outcomes)
+        if outcome is healthy:
+            await self._loop_notify(
+                on_notification=kwargs["on_notification"], connection=None
+            )
+        else:
+            outcome()
 
     monkeypatch.setattr(
         psycopg_connector.PsycopgConnector, "listen_notify", parent_listen_notify
+    )
+    monkeypatch.setattr(
+        psycopg_connector.PsycopgConnector, "_loop_notify", parent_loop_notify
     )
     connector = lakebase.LakebaseConnector(
         endpoint=ENDPOINT, workspace_client=fake_workspace
@@ -264,3 +287,102 @@ async def test_listen_notify__failure_count_resets_after_healthy_run(
         await connector.listen_notify(
             on_notification=mocker.AsyncMock(), channels=["some_channel"]
         )
+
+
+async def test_listen_notify__slow_failures_still_give_up(
+    fake_workspace: FakeWorkspace, mocker, monkeypatch
+):
+    # Attempts that take long to fail (SDK retries, an unreachable host) never
+    # reached LISTEN, so they must not count as a healthy run.
+    now = [0.0]
+    monkeypatch.setattr(lakebase_connector, "LISTEN_RETRY_DELAY", 0)
+    monkeypatch.setattr(lakebase_connector, "LISTEN_MAX_ATTEMPTS", 3)
+    monkeypatch.setattr(lakebase_connector, "monotonic", lambda: now[0])
+    calls = []
+
+    async def parent_listen_notify(self: Any, **kwargs: Any) -> None:
+        calls.append(kwargs)
+        if len(calls) > 3:  # only reached if it does not give up
+            raise asyncio.CancelledError
+        now[0] += 130  # e.g. a connection attempt timing out
+        raise RuntimeError("connection timed out")
+
+    monkeypatch.setattr(
+        psycopg_connector.PsycopgConnector, "listen_notify", parent_listen_notify
+    )
+    connector = lakebase.LakebaseConnector(
+        endpoint=ENDPOINT, workspace_client=fake_workspace
+    )
+
+    with pytest.raises(RuntimeError, match="connection timed out"):
+        await connector.listen_notify(
+            on_notification=mocker.AsyncMock(), channels=["some_channel"]
+        )
+
+    assert len(calls) == 3
+
+
+async def test_listen_notify__callback_error_keeps_its_cause(
+    fake_workspace: FakeWorkspace, mocker, monkeypatch
+):
+    async def parent_listen_notify(
+        self: Any, on_notification: Any, **kwargs: Any
+    ) -> None:
+        await on_notification(channel="some_channel", payload="{}")
+
+    async def on_notification(*, channel: str, payload: str) -> None:
+        try:
+            raise KeyError("job_id")
+        except KeyError as exc:
+            raise ValueError("bad payload") from exc
+
+    monkeypatch.setattr(
+        psycopg_connector.PsycopgConnector, "listen_notify", parent_listen_notify
+    )
+    connector = lakebase.LakebaseConnector(
+        endpoint=ENDPOINT, workspace_client=fake_workspace
+    )
+
+    with pytest.raises(ValueError, match="bad payload") as exc_info:
+        await connector.listen_notify(
+            on_notification=on_notification, channels=["some_channel"]
+        )
+
+    # The chain is the callback's own, without the connector's wrapper.
+    assert isinstance(exc_info.value.__cause__, KeyError)
+    assert isinstance(exc_info.value.__context__, KeyError)
+
+
+async def test_listen_notify__listener_connection_uses_the_provider(
+    fake_workspace: FakeWorkspace, mocker, monkeypatch
+):
+    # The listener opens its own connection outside the pool; it must get the
+    # same credentials, resolved off the event loop.
+    import psycopg
+    import psycopg_pool
+
+    monkeypatch.setattr(lakebase_connector, "LISTEN_MAX_ATTEMPTS", 1)
+    connect = mocker.patch.object(
+        psycopg.AsyncConnection, "connect", side_effect=RuntimeError("stop here")
+    )
+    connector = lakebase.LakebaseConnector(
+        endpoint=ENDPOINT,
+        workspace_client=fake_workspace,
+        min_size=0,
+        max_size=1,
+        pool_factory=psycopg_pool.AsyncConnectionPool,
+    )
+    await connector.open_async()
+    try:
+        with pytest.raises(RuntimeError, match="stop here"):
+            await connector.listen_notify(
+                on_notification=mocker.AsyncMock(), channels=["some_channel"]
+            )
+    finally:
+        await connector.close_async()
+
+    listener_kwargs = connect.call_args.kwargs
+    assert listener_kwargs["password"] == "token-1"
+    assert listener_kwargs["sslmode"] == "verify-full"
+    [thread_name] = fake_workspace.postgres.mint_thread_names
+    assert thread_name.startswith("lakebase-credentials")

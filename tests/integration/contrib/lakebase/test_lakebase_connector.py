@@ -28,25 +28,64 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest.fixture
-async def lakebase_app():
+def workspace_client() -> Any:
     import databricks.sdk
 
-    workspace_client = databricks.sdk.WorkspaceClient(
+    return databricks.sdk.WorkspaceClient(
         profile=os.environ.get("LAKEBASE_TEST_PROFILE")
     )
-    app = procrastinate.App(
+
+
+@pytest.fixture
+def credential_mints(
+    workspace_client: Any, monkeypatch: pytest.MonkeyPatch
+) -> list[str]:
+    """Records each database credential generated through the workspace client."""
+    mints: list[str] = []
+    generate = workspace_client.postgres.generate_database_credential
+
+    def counted_generate(*args: Any, **kwargs: Any) -> Any:
+        mints.append(kwargs.get("endpoint", ""))
+        return generate(*args, **kwargs)
+
+    monkeypatch.setattr(
+        workspace_client.postgres, "generate_database_credential", counted_generate
+    )
+    return mints
+
+
+def make_app(workspace_client: Any) -> procrastinate.App:
+    return procrastinate.App(
         connector=lakebase.LakebaseConnector(
             endpoint=ENDPOINT or "",
             database=os.environ.get("LAKEBASE_TEST_DATABASE", "databricks_postgres"),
             workspace_client=workspace_client,
         )
     )
+
+
+SCHEMA_EXISTS_QUERY = "SELECT 1 FROM pg_tables WHERE tablename = 'procrastinate_jobs'"
+
+
+@pytest.fixture
+async def lakebase_app(workspace_client: Any, credential_mints: list[str]):
+    app = make_app(workspace_client)
     async with app.open_async():
-        tables = await app.connector.execute_query_all_async(
-            "SELECT 1 FROM pg_tables WHERE tablename = 'procrastinate_jobs'"
-        )
-        if not tables:
+        if not await app.connector.execute_query_all_async(SCHEMA_EXISTS_QUERY):
             await app.schema_manager.apply_schema_async()
+        yield app
+
+
+@pytest.fixture
+def sync_lakebase_app(workspace_client: Any):
+    # Opened synchronously, so it runs on SyncPsycopgConnector, whose pool
+    # threads call the credential provider directly.
+    app = make_app(workspace_client)
+    with app.open():
+        if not app.connector.get_sync_connector().execute_query_all(
+            SCHEMA_EXISTS_QUERY
+        ):
+            app.schema_manager.apply_schema()
         yield app
 
 
@@ -71,7 +110,9 @@ async def wait_until_listening(app: procrastinate.App, queue: str) -> None:
 
 
 async def test_worker_runs_job_through_notify(
-    lakebase_app: procrastinate.App, monkeypatch: pytest.MonkeyPatch
+    lakebase_app: procrastinate.App,
+    credential_mints: list[str],
+    monkeypatch: pytest.MonkeyPatch,
 ):
     # A queue name unique to this run keeps leftovers of earlier runs out.
     queue = f"lakebase_{uuid.uuid4().hex[:12]}"
@@ -116,27 +157,24 @@ async def test_worker_runs_job_through_notify(
         await asyncio.gather(worker, return_exceptions=True)
         await delete_jobs(lakebase_app, job_ids)
 
-    connector = lakebase_app.connector
-    assert isinstance(connector, lakebase.LakebaseConnector)
-    password = connector.credential_provider()["password"]
-    assert password
-    # The credential used by the worker is cached and reused.
-    assert connector.credential_provider()["password"] == password
+    # The pool, the listener and the worker opened several connections, all
+    # with one cached credential.
+    assert credential_mints == [ENDPOINT]
 
 
-def test_sync_defer(lakebase_app: procrastinate.App):
+def test_sync_defer(sync_lakebase_app: procrastinate.App):
     queue = f"lakebase_{uuid.uuid4().hex[:12]}"
 
-    @lakebase_app.task(queue=queue, name=f"task_{queue}")
+    @sync_lakebase_app.task(queue=queue, name=f"task_{queue}")
     def noop() -> None:
         pass
 
     job_id = noop.defer()
 
     try:
-        jobs = lakebase_app.job_manager.list_jobs(id=job_id)
+        jobs = sync_lakebase_app.job_manager.list_jobs(id=job_id)
         assert [(job.queue, job.task_name, job.status) for job in jobs] == [
             (queue, f"task_{queue}", "todo")
         ]
     finally:
-        lakebase_app.job_manager.cancel_job_by_id(job_id, delete_job=True)
+        sync_lakebase_app.job_manager.cancel_job_by_id(job_id, delete_job=True)

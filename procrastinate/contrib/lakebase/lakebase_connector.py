@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
+import contextvars
+import dataclasses
 import datetime
 import logging
 import time
@@ -21,10 +24,22 @@ logger = logging.getLogger(__name__)
 LISTEN_RETRY_DELAY = 5.0  # seconds
 # Consecutive listener failures tolerated before giving up (about a minute).
 LISTEN_MAX_ATTEMPTS = 12
-# A listener that ran at least this long before failing was healthy: the
-# failure count starts again from zero.
+# A listener connection that received notifications for at least this long
+# before failing was healthy: the failure count starts again from zero.
 LISTEN_HEALTHY_DURATION = 60.0  # seconds
 monotonic = time.monotonic
+
+
+@dataclasses.dataclass
+class _ListenAttempt:
+    # Set once a listener connection has received notifications for
+    # LISTEN_HEALTHY_DURATION. Attempts that are slow to fail do not count.
+    was_healthy: bool = False
+
+
+_listen_attempt: contextvars.ContextVar[_ListenAttempt | None] = contextvars.ContextVar(
+    "lakebase_listen_attempt", default=None
+)
 
 
 class _NotificationCallbackError(Exception):
@@ -105,10 +120,27 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
             sslrootcert=sslrootcert,
         )
         super().__init__(kwargs=self.credential_provider, **kwargs)
+        self._credentials_executor: concurrent.futures.ThreadPoolExecutor | None = None
 
     async def _resolve_connection_kwargs(self) -> dict[str, Any]:
-        # The provider makes blocking HTTP calls: keep them off the event loop.
-        return await asyncio.to_thread(self.credential_provider)
+        # The provider makes blocking HTTP calls, so it runs off the event
+        # loop, on its own thread: while the SDK retries during an outage, it
+        # must not tie up the loop's default executor, which psycopg also uses
+        # for DNS lookups. The provider is serialized by a lock anyway.
+        if self._credentials_executor is None:
+            self._credentials_executor = concurrent.futures.ThreadPoolExecutor(
+                max_workers=1, thread_name_prefix="lakebase-credentials"
+            )
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(
+            self._credentials_executor, self.credential_provider
+        )
+
+    async def close_async(self) -> None:
+        await super().close_async()
+        if self._credentials_executor is not None:
+            self._credentials_executor.shutdown(wait=False)
+            self._credentials_executor = None
 
     async def _create_pool(
         self, pool_args: dict[str, Any]
@@ -137,16 +169,18 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
 
         failures = 0
         while True:
-            started = monotonic()
+            attempt = _ListenAttempt()
+            token = _listen_attempt.set(attempt)
+            callback_error: Exception | None = None
             try:
                 await super().listen_notify(
                     on_notification=tagged_on_notification, channels=channel_names
                 )
+                return
             except _NotificationCallbackError as exc:
-                raise exc.original from None
+                callback_error = exc.original
             except Exception:
-                if monotonic() - started >= LISTEN_HEALTHY_DURATION:
-                    failures = 0
+                failures = 0 if attempt.was_healthy else failures
                 failures += 1
                 if failures >= LISTEN_MAX_ATTEMPTS:
                     logger.error(
@@ -163,7 +197,22 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
                     exc_info=True,
                     extra={"action": "lakebase_listener_retry"},
                 )
-                await asyncio.sleep(LISTEN_RETRY_DELAY)
+            finally:
+                _listen_attempt.reset(token)
+            if callback_error is not None:
+                # Raised outside the handler, so its chain stays its own.
+                raise callback_error
+            await asyncio.sleep(LISTEN_RETRY_DELAY)
+
+    async def _loop_notify(self, *args: Any, **kwargs: Any) -> None:
+        # Runs once LISTEN has succeeded on a connection.
+        attempt = _listen_attempt.get()
+        started = monotonic()
+        try:
+            await super()._loop_notify(*args, **kwargs)
+        finally:
+            if attempt is not None and monotonic() - started >= LISTEN_HEALTHY_DURATION:
+                attempt.was_healthy = True
 
 
 def _check_psycopg_pool_version(version: packaging.version.Version | None) -> None:

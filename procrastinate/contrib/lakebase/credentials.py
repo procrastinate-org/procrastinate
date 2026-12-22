@@ -22,6 +22,9 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_DATABASE = "databricks_postgres"
 DEFAULT_REFRESH_MARGIN = datetime.timedelta(minutes=5)
+# Lakebase database credentials are valid for at most an hour.
+MAX_CREDENTIAL_LIFETIME = datetime.timedelta(hours=1)
+READ_ONLY_ENDPOINT_TYPE = "ENDPOINT_TYPE_READ_ONLY"
 # Verify the certificate and the hostname: the password is an OAuth token.
 SSL_MODE = "verify-full"
 ENDPOINT_FORMAT = "projects/<project>/branches/<branch>/endpoints/<endpoint>"
@@ -94,9 +97,11 @@ class LakebaseCredentialProvider:
             raise ValueError(
                 f"Invalid Lakebase endpoint {endpoint!r}: expected {ENDPOINT_FORMAT}"
             )
-        if refresh_margin < datetime.timedelta(0):
+        if not datetime.timedelta(0) <= refresh_margin < MAX_CREDENTIAL_LIFETIME:
             raise ValueError(
-                f"refresh_margin must not be negative, got {refresh_margin}"
+                "refresh_margin must be at least 0 and less than "
+                f"{MAX_CREDENTIAL_LIFETIME} (the credential lifetime), "
+                f"got {refresh_margin}"
             )
         if workspace_client is None:
             # Fail here rather than at the first connection if the SDK is missing.
@@ -138,7 +143,18 @@ class LakebaseCredentialProvider:
                 "look up the host",
                 lambda: self._workspace().postgres.get_endpoint(name=self._endpoint),
             )
-            hosts = getattr(getattr(endpoint, "status", None), "hosts", None)
+            status = getattr(endpoint, "status", None)
+            endpoint_type = getattr(status, "endpoint_type", None)
+            # The SDK returns an enum; compare its value.
+            if (
+                getattr(endpoint_type, "value", endpoint_type)
+                == READ_ONLY_ENDPOINT_TYPE
+            ):
+                raise exceptions.ConnectorException(
+                    f"Lakebase endpoint {self._endpoint} is read-only: "
+                    "procrastinate needs a read-write endpoint"
+                )
+            hosts = getattr(status, "hosts", None)
             host = getattr(hosts, "host", None)
             if not host:
                 raise exceptions.ConnectorException(
@@ -171,15 +187,16 @@ class LakebaseCredentialProvider:
         return self._clock() < credential.expires_at - self._refresh_margin
 
     def _call_sdk(self, action: str, call: Callable[[], Any]) -> Any:
-        # psycopg_pool only reports a failed connection attempt as a warning,
-        # so log the reason here. The token is never part of the message.
+        # psycopg_pool and the listener log the error itself; add which call
+        # failed, on one line. The token is never part of the message.
         try:
             return call()
-        except Exception:
-            logger.exception(
-                "Could not %s for Lakebase endpoint %s",
+        except Exception as exc:
+            logger.warning(
+                "Could not %s for Lakebase endpoint %s: %s",
                 action,
                 self._endpoint,
+                exc,
                 extra={"action": "lakebase_sdk_error"},
             )
             raise

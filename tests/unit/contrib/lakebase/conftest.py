@@ -37,17 +37,22 @@ class FakePostgres:
         self.endpoint_error: Exception | None = None
         self.mint_delay: float = 0.0
         self.mint_thread_ids: list[int] = []
+        self.mint_thread_names: list[str] = []
+        self.endpoint_type: str = "ENDPOINT_TYPE_READ_WRITE"
 
     def get_endpoint(self, name: str) -> Any:
         self.endpoint_calls.append(name)
         if self.endpoint_error is not None:
             raise self.endpoint_error
         hosts = None if self.host is None else _Namespace(host=self.host)
-        return _Namespace(status=_Namespace(hosts=hosts))
+        return _Namespace(
+            status=_Namespace(hosts=hosts, endpoint_type=self.endpoint_type)
+        )
 
     def generate_database_credential(self, endpoint: str) -> FakeCredential:
         self.credential_calls.append(endpoint)
         self.mint_thread_ids.append(threading.get_ident())
+        self.mint_thread_names.append(threading.current_thread().name)
         time.sleep(self.mint_delay)
         if self.error is not None:
             raise self.error

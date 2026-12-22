@@ -202,7 +202,7 @@ def test_call__mint_failure_log_has_no_token(fake_workspace: FakeWorkspace, capl
     fake_workspace.postgres.now = 4000
     fake_workspace.postgres.error = RuntimeError("boom")
 
-    with pytest.raises(RuntimeError), caplog.at_level("ERROR"):
+    with pytest.raises(RuntimeError), caplog.at_level("WARNING"):
         provider()
 
     assert ENDPOINT in caplog.text
@@ -226,12 +226,18 @@ def test_call__host_lookup_failure_is_logged(fake_workspace: FakeWorkspace, capl
 
     with (
         pytest.raises(RuntimeError, match="endpoint not found"),
-        caplog.at_level("ERROR"),
+        caplog.at_level("WARNING"),
     ):
         provider()
 
-    assert "look up the host" in caplog.text
-    assert ENDPOINT in caplog.text
+    # psycopg_pool and the listener log the traceback; this adds which call
+    # failed, on one line.
+    [record] = caplog.records
+    assert record.levelname == "WARNING"
+    assert record.exc_info is None
+    assert "look up the host" in record.getMessage()
+    assert ENDPOINT in record.getMessage()
+    assert "endpoint not found" in record.getMessage()
 
 
 @pytest.mark.parametrize(
@@ -286,3 +292,25 @@ def test_init__missing_certifi_raises_without_sslrootcert(
         make_provider(fake_workspace)
     # An explicit CA file does not need certifi.
     make_provider(fake_workspace, sslrootcert="/etc/company/ca.pem")
+
+
+@pytest.mark.parametrize(
+    "margin", [datetime.timedelta(hours=1), datetime.timedelta(hours=2)]
+)
+def test_init__rejects_refresh_margin_of_a_token_lifetime(
+    fake_workspace: FakeWorkspace, margin: datetime.timedelta
+):
+    # Credentials last at most an hour: such a margin would disable caching.
+    with pytest.raises(ValueError, match="refresh_margin"):
+        make_provider(fake_workspace, refresh_margin=margin)
+
+
+def test_call__read_only_endpoint_raises_and_retries(fake_workspace: FakeWorkspace):
+    fake_workspace.postgres.endpoint_type = "ENDPOINT_TYPE_READ_ONLY"
+    provider = make_provider(fake_workspace)
+
+    with pytest.raises(exceptions.ConnectorException, match="read-only"):
+        provider()
+
+    fake_workspace.postgres.endpoint_type = "ENDPOINT_TYPE_READ_WRITE"
+    assert provider()["host"] == HOST
