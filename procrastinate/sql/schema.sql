@@ -405,13 +405,15 @@ BEGIN
     INTO _current_status, _abort_requested;
     IF _current_status = 'doing' AND _abort_requested THEN
         UPDATE procrastinate_jobs
-        SET status = 'failed'::procrastinate_job_status
+        SET status = 'failed'::procrastinate_job_status,
+            abort_requested = false
         WHERE id = job_id AND status = 'doing'
         RETURNING status INTO _new_status;
     ELSE
         BEGIN
             UPDATE procrastinate_jobs
             SET status = 'todo'::procrastinate_job_status,
+                abort_requested = false,
                 attempts = attempts + 1,
                 scheduled_at = retry_at,
                 priority = COALESCE(new_priority, priority),

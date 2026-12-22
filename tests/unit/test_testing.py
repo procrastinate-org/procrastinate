@@ -638,6 +638,22 @@ async def test_retry_job_one_abort_requested(connector: testing.InMemoryConnecto
     assert result == {"status": "failed"}
     assert connector.jobs[id]["status"] == "failed"
     assert connector.jobs[id]["attempts"] == 0
+    assert connector.jobs[id]["abort_requested"] is False
+
+
+async def test_retry_job_one_failed_job_abort_requested(
+    connector: testing.InMemoryConnector,
+):
+    await defer_job(connector)
+    id = await start_job(connector)
+    connector.jobs[id].update(status="failed", abort_requested=True)
+
+    result = await connector.retry_job_one(
+        job_id=id, retry_at=conftest.aware_datetime(2000, 1, 1)
+    )
+
+    assert result == {"status": "todo"}
+    assert connector.jobs[id]["abort_requested"] is False
 
 
 async def test_retry_job_one_queueing_lock_conflict(

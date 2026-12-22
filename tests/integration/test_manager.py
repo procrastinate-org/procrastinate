@@ -872,6 +872,44 @@ async def test_retry_job_abort_requested(pg_job_manager, fetched_job_factory):
     assert await pg_job_manager.get_job_status_async(job.id) == jobs.Status.FAILED
 
 
+async def test_retry_job_failed_after_abort_requested(
+    pg_job_manager, fetched_job_factory, worker_id
+):
+    job = await fetched_job_factory()
+    await pg_job_manager.cancel_job_by_id_async(job.id, abort=True)
+    retry_at = datetime.datetime.now(datetime.UTC)
+    await pg_job_manager.retry_job(job=job, retry_at=retry_at)
+
+    (failed_job,) = await pg_job_manager.list_jobs_async(id=job.id)
+    assert failed_job.status == "failed"
+    assert failed_job.abort_requested is False
+
+    await pg_job_manager.retry_job_by_id_async(job.id, retry_at=retry_at)
+
+    retried_job = await pg_job_manager.fetch_job(queues=None, worker_id=worker_id)
+    assert retried_job.id == job.id
+    assert retried_job.abort_requested is False
+
+
+async def test_retry_failed_job_with_abort_requested_still_set(
+    pg_job_manager, fetched_job_factory, psycopg_connector
+):
+    # Up to 3.12, a job that failed on retry after an abort request kept its
+    # abort_requested flag. Those jobs can be retried too.
+    job = await fetched_job_factory()
+    await psycopg_connector.execute_query_async(
+        "UPDATE procrastinate_jobs SET status = 'failed', abort_requested = true "
+        "WHERE id = %(job_id)s",
+        job_id=job.id,
+    )
+
+    status = await pg_job_manager.retry_job_by_id_async(
+        job.id, retry_at=datetime.datetime.now(datetime.UTC)
+    )
+
+    assert status == jobs.Status.TODO
+
+
 async def test_retry_job_with_additional_params(
     pg_job_manager, fetched_job_factory, worker_id
 ):
