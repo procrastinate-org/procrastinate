@@ -132,8 +132,11 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
         self._credentials_executor: concurrent.futures.ThreadPoolExecutor | None = None
         # The parent stores its pool before waiting for it to open, so an
         # overlapping open or close would see a pool that is not ready (and
-        # that a failed open then closes). Opens and closes run one at a time.
-        self._lifecycle_lock = asyncio.Lock()
+        # that a failed open then closes). Opens and closes run one at a time,
+        # under a lock created for the event loop that uses it: an app can be
+        # opened and closed from several asyncio.run() calls.
+        self._lifecycle_lock: asyncio.Lock | None = None
+        self._lifecycle_lock_loop: asyncio.AbstractEventLoop | None = None
 
     async def _resolve_connection_kwargs(self) -> dict[str, Any]:
         # The provider makes blocking HTTP calls, so it runs off the event
@@ -152,7 +155,7 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
     async def open_async(
         self, pool: psycopg_pool.AsyncConnectionPool | None = None
     ) -> None:
-        async with self._lifecycle_lock:
+        async with self._get_lifecycle_lock():
             try:
                 await super().open_async(pool)
             except BaseException:
@@ -170,8 +173,15 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
                 raise
 
     async def close_async(self) -> None:
-        async with self._lifecycle_lock:
+        async with self._get_lifecycle_lock():
             await self._close_unlocked()
+
+    def _get_lifecycle_lock(self) -> asyncio.Lock:
+        loop = asyncio.get_running_loop()
+        if self._lifecycle_lock is None or self._lifecycle_lock_loop is not loop:
+            self._lifecycle_lock = asyncio.Lock()
+            self._lifecycle_lock_loop = loop
+        return self._lifecycle_lock
 
     async def _close_unlocked(self) -> None:
         try:

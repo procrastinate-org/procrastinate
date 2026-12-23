@@ -616,3 +616,25 @@ def test_sync_open__failure_cleans_up_so_it_can_be_retried(
         _ = sync_connector.pool  # type: ignore[attr-defined]
     sync_connector.open()
     assert sync_connector.pool is pools[1]  # type: ignore[attr-defined]
+
+
+def test_lifecycle_lock_works_across_event_loops(fake_workspace: FakeWorkspace):
+    # An app can be opened and closed from several asyncio.run() calls; the
+    # lock serializing open and close must not stay bound to the first loop.
+    class SlowOpenPool(FakeAsyncPool):
+        async def open(self, wait: bool = False) -> None:
+            await asyncio.sleep(0.01)  # holds the lock across a suspension
+
+    connector = lakebase.LakebaseConnector(
+        endpoint=ENDPOINT, workspace_client=fake_workspace, pool_factory=SlowOpenPool
+    )
+
+    async def contended_open_and_close() -> None:
+        opening = asyncio.create_task(connector.open_async())
+        await yield_to_other_tasks()  # the open now holds the lock
+        # The close has to wait for the lock, which ties the lock to this loop.
+        await connector.close_async()
+        await opening
+
+    asyncio.run(contended_open_and_close())
+    asyncio.run(contended_open_and_close())
