@@ -99,7 +99,8 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
         sslrootcert :
             CA certificate file used to verify the server. Defaults to the
             ``certifi`` bundle. The server's certificate and hostname are
-            always verified (``sslmode=verify-full``).
+            always verified (``sslmode=verify-full``). Every CA in the file is
+            trusted with the OAuth token.
         kwargs :
             Passed to `PsycopgConnector` (``json_dumps``, ``json_loads``,
             ``pool_factory`` and pool arguments such as ``max_size``).

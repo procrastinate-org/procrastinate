@@ -51,12 +51,20 @@ it is the host of a read-write endpoint. The other parameters are optional:
 - `refresh_margin`: how long before expiry a credential stops being reused,
   five minutes by default.
 - `sslrootcert`: the CA certificate file used to verify the server, the
-  [certifi](https://pypi.org/project/certifi/) bundle by default. Set it if
-  your network intercepts TLS with its own certificate authority.
+  [certifi](https://pypi.org/project/certifi/) bundle by default.
 
 The connector always verifies the server's certificate and hostname
-(`sslmode=verify-full`), so the OAuth token is only ever sent to the Lakebase
-endpoint.
+(`sslmode=verify-full`), so the OAuth token is only sent to a server holding a
+valid certificate for the endpoint's hostname, issued by a certificate
+authority in `sslrootcert`.
+
+:::{warning}
+Every certificate authority in `sslrootcert` is trusted with the token. If your
+network intercepts TLS and you add the interception proxy's certificate
+authority, the proxy decrypts the connection and can read the OAuth token, which
+grants access to the database until it expires. Only do this if you trust the
+proxy as much as the database itself.
+:::
 
 Any other keyword argument is passed to
 {py:class}`procrastinate.PsycopgConnector`, for example `max_size`. `conninfo`

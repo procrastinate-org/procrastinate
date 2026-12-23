@@ -77,8 +77,9 @@ class LakebaseCredentialProvider:
     sslrootcert :
         CA certificate file used to verify the server. Defaults to the
         ``certifi`` bundle. The server's certificate and hostname are always
-        verified (``sslmode=verify-full``), so the OAuth token is only sent to
-        the genuine Lakebase endpoint.
+        verified (``sslmode=verify-full``), so the OAuth token is only sent to a
+        server with a valid certificate for the host from a CA in this file.
+        Every CA in the file is trusted with the token.
     clock :
         Function returning the current time as epoch seconds.
     """
