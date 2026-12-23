@@ -112,6 +112,12 @@ class InMemoryConnector(connector.BaseAsyncConnector):
     async def listen_notify(
         self, on_notification: connector.Notify, channels: Iterable[str]
     ) -> None:
+        """
+        Save the current event loop and its thread id so that later notifications
+        can be scheduled on this loop.
+        """
+        self._loop = asyncio.get_running_loop()
+        self._loop_thread_id = threading.get_ident()
         self.on_notification = on_notification
         self.notify_channels = list(channels)
 
@@ -119,12 +125,6 @@ class InMemoryConnector(connector.BaseAsyncConnector):
         self.states.append("open")
 
     async def open_async(self, pool: connector.Pool | None = None) -> None:
-        """
-        Save the current event loop and its thread id so that later notifications
-        can be scheduled on this loop.
-        """
-        self._loop = asyncio.get_running_loop()
-        self._loop_thread_id = threading.get_ident()
         self.states.append("open_async")
 
     def close(self) -> None:
@@ -286,6 +286,13 @@ class InMemoryConnector(connector.BaseAsyncConnector):
         if not self.on_notification:
             return
 
+        assert self._loop
+        on_loop_thread = threading.get_ident() == self._loop_thread_id
+        if not on_loop_thread and not self._loop.is_running():
+            # The listener is gone, e.g. App.run_worker has returned: scheduling the
+            # notification would raise or wait forever.
+            return
+
         destination_channels = {
             "procrastinate_any_queue_v1",
             f"procrastinate_queue_v1#{queue_name}",
@@ -294,7 +301,7 @@ class InMemoryConnector(connector.BaseAsyncConnector):
             coro = self.on_notification(
                 channel=channel, payload=json.dumps(notification)
             )
-            if threading.get_ident() == self._loop_thread_id:
+            if on_loop_thread:
                 # Already on the right thread: just await.
                 await coro
             else:
@@ -312,7 +319,6 @@ class InMemoryConnector(connector.BaseAsyncConnector):
                         return await original_coro
 
                     coro: Any = _coro()
-                assert self._loop
                 future = asyncio.run_coroutine_threadsafe(coro, self._loop)
                 # Wrap the concurrent.futures.Future so we can await it.
                 await asyncio.wrap_future(future)
@@ -430,6 +436,13 @@ class InMemoryConnector(connector.BaseAsyncConnector):
             job_row["lock"] = new_lock
         self.events[job_id].append({"type": "scheduled", "at": retry_at})
         self.events[job_id].append({"type": "deferred_for_retry", "at": utils.utcnow()})
+        await self._notify(
+            job_row["queue_name"],
+            {
+                "type": "job_inserted",
+                "job_id": job_id,
+            },
+        )
         return {"status": "todo"}
 
     async def select_stalled_jobs_by_started_all(

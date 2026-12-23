@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import datetime
+import json
 from unittest.mock import AsyncMock
 
 import pytest
 
 from procrastinate import exceptions, testing, utils
 from procrastinate import types as t
+from procrastinate.app import App
 
 from .. import conftest
 
@@ -624,6 +626,69 @@ async def start_job(connector: testing.InMemoryConnector) -> int:
     connector.workers = {1: utils.utcnow()}
     job_row = await connector.fetch_job_one(queues=None, worker_id=1)
     return job_row["id"]
+
+
+async def test_retry_job_one_notify(connector: testing.InMemoryConnector):
+    await defer_job(connector)
+    id = await start_job(connector)
+    on_notification = AsyncMock()
+    await connector.listen_notify(
+        on_notification=on_notification,
+        channels=[
+            "procrastinate_queue_v1#marsupilami",
+            "procrastinate_queue_v1#some_queue",
+        ],
+    )
+
+    await connector.retry_job_one(
+        job_id=id,
+        retry_at=conftest.aware_datetime(2000, 1, 1),
+        new_queue_name="some_queue",
+    )
+
+    on_notification.assert_awaited_once_with(
+        channel="procrastinate_queue_v1#some_queue",
+        payload=json.dumps({"type": "job_inserted", "job_id": id}),
+    )
+
+
+async def test_retry_job_one_refused_no_notify(connector: testing.InMemoryConnector):
+    await defer_job(connector, queueing_lock="houba")
+    id = await start_job(connector)
+    await defer_job(connector, queueing_lock="houba")
+    on_notification = AsyncMock()
+    await connector.listen_notify(
+        on_notification=on_notification, channels=["procrastinate_any_queue_v1"]
+    )
+
+    result = await connector.retry_job_one(
+        job_id=id, retry_at=conftest.aware_datetime(2000, 1, 1)
+    )
+
+    assert result == {"status": "failed"}
+    on_notification.assert_not_called()
+
+
+def test_defer_and_retry_after_worker_stopped(not_opened_app: App):
+    # The worker listened on an event loop that is now closed.
+    runs = []
+
+    @not_opened_app.task(name="mytask", pass_context=True)
+    def mytask(context):
+        runs.append(context.job.id)
+        if len(runs) == 1:
+            raise ValueError("Some error")
+
+    id1 = mytask.defer()
+    not_opened_app.run_worker(wait=False)
+
+    not_opened_app.job_manager.retry_job_by_id(
+        id1, retry_at=conftest.aware_datetime(2000, 1, 1)
+    )
+    id2 = mytask.defer()
+    not_opened_app.run_worker(wait=False)
+
+    assert runs == [id1, id1, id2]
 
 
 async def test_retry_job_one_abort_requested(connector: testing.InMemoryConnector):

@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import datetime
 import functools
+import json
 import time
 
 import psycopg
@@ -49,6 +50,38 @@ def fetched_job_factory(deferred_job_factory, pg_job_manager, worker_id):
         return fetched_job
 
     return factory
+
+
+@pytest.fixture
+async def get_notifications(connection_params, psycopg_connector):
+    """
+    Return the notifications sent to workers since the last call.
+    """
+    channels = [
+        "procrastinate_any_queue_v1",
+        "procrastinate_queue_v1#queue_a",
+        "procrastinate_queue_v1#queue_b",
+    ]
+    async with await psycopg.AsyncConnection.connect(
+        **connection_params, autocommit=True
+    ) as connection:
+        for channel in [*channels, "end"]:
+            await connection.execute(f'LISTEN "{channel}"')
+
+        async def f():
+            # Notifications are delivered in the order they are sent: once this one
+            # is there, there is nothing left to wait for.
+            await psycopg_connector.execute_query_async('NOTIFY "end"')
+            notifications = []
+            async for notification in connection.notifies(timeout=5):
+                if notification.channel == "end":
+                    return notifications
+                notifications.append(
+                    (notification.channel, json.loads(notification.payload))
+                )
+            pytest.fail("Notifications not received within 5s")
+
+        yield f
 
 
 @pytest.mark.parametrize(
@@ -859,6 +892,69 @@ async def test_retry_job(pg_job_manager, fetched_job_factory, worker_id):
     assert job2.priority == job1.priority == 0
 
 
+@pytest.mark.parametrize(
+    "retry_kwargs, expected_queue",
+    [
+        ({}, "queue_a"),
+        ({"queue": "queue_b"}, "queue_b"),
+    ],
+)
+async def test_retry_job_notifies_workers(
+    pg_job_manager,
+    fetched_job_factory,
+    get_notifications,
+    retry_kwargs,
+    expected_queue,
+):
+    job = await fetched_job_factory(queue="queue_a")
+    await get_notifications()
+
+    await pg_job_manager.retry_job(
+        job=job, retry_at=datetime.datetime.now(datetime.UTC), **retry_kwargs
+    )
+
+    payload = {"type": "job_inserted", "job_id": job.id}
+    assert await get_notifications() == [
+        (f"procrastinate_queue_v1#{expected_queue}", payload),
+        ("procrastinate_any_queue_v1", payload),
+    ]
+
+
+async def test_retry_failed_job_notifies_workers(
+    pg_job_manager, fetched_job_factory, get_notifications
+):
+    job = await fetched_job_factory(queue="queue_a")
+    await pg_job_manager.finish_job(
+        job=job, status=jobs.Status.FAILED, delete_job=False
+    )
+    await get_notifications()
+
+    await pg_job_manager.retry_job(
+        job=job, retry_at=datetime.datetime.now(datetime.UTC)
+    )
+
+    payload = {"type": "job_inserted", "job_id": job.id}
+    assert await get_notifications() == [
+        ("procrastinate_queue_v1#queue_a", payload),
+        ("procrastinate_any_queue_v1", payload),
+    ]
+
+
+@pytest.mark.parametrize(
+    "status", [jobs.Status.SUCCEEDED, jobs.Status.FAILED, jobs.Status.ABORTED]
+)
+async def test_fetch_and_finish_job_do_not_notify_workers(
+    pg_job_manager, deferred_job_factory, worker_id, get_notifications, status
+):
+    await deferred_job_factory(queue="queue_a")
+    assert len(await get_notifications()) == 2
+
+    job = await pg_job_manager.fetch_job(queues=None, worker_id=worker_id)
+    await pg_job_manager.finish_job(job=job, status=status, delete_job=False)
+
+    assert await get_notifications() == []
+
+
 async def test_retry_job_abort_requested(pg_job_manager, fetched_job_factory):
     job = await fetched_job_factory()
     assert job.id
@@ -934,6 +1030,22 @@ async def test_retry_job_with_queueing_lock_and_todo_sibling(
 
     fetched_job = await pg_job_manager.fetch_job(queues=None, worker_id=worker_id)
     assert fetched_job.id == job2.id
+
+
+async def test_retry_job_refused_does_not_notify_workers(
+    pg_job_manager, fetched_job_factory, deferred_job_factory, get_notifications
+):
+    # The job is closed as failed instead of going back to "todo".
+    job = await fetched_job_factory(queue="queue_a", queueing_lock="queueing_lock")
+    await deferred_job_factory(queue="queue_a", queueing_lock="queueing_lock")
+    await get_notifications()
+
+    status = await pg_job_manager.retry_job(
+        job=job, retry_at=datetime.datetime.now(datetime.UTC)
+    )
+
+    assert status == jobs.Status.FAILED
+    assert await get_notifications() == []
 
 
 async def test_retry_failed_job_with_queueing_lock_and_todo_sibling(

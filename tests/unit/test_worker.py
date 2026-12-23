@@ -394,6 +394,31 @@ async def test_worker_run_respects_polling(worker, app):
     [({"concurrency": 2, "fetch_job_polling_interval": 10})],
     indirect=["worker"],
 )
+async def test_worker_fetches_retried_job_without_polling(worker, app):
+    fail_first_attempt = asyncio.Event()
+
+    @app.task(retry=1, pass_context=True)
+    async def task_func(context):
+        if context.job.attempts == 0:
+            await fail_first_attempt.wait()
+            raise ValueError("Some error")
+
+    job_id = await task_func.defer_async()
+
+    await start_worker(worker)
+    # The second fetch finds no job: the worker is waiting when the job is retried.
+    await wait_for(lambda: count_queries(app, "fetch_job") >= 2)
+
+    fail_first_attempt.set()
+
+    await wait_for_job_status(app, job_id, Status.SUCCEEDED)
+
+
+@pytest.mark.parametrize(
+    "worker",
+    [({"concurrency": 2, "fetch_job_polling_interval": 10})],
+    indirect=["worker"],
+)
 async def test_worker_fetches_job_released_by_lock_without_polling(worker, app):
     release_first = asyncio.Event()
 
