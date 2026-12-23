@@ -115,6 +115,11 @@ it does for wrong credentials with any Postgres server. `psycopg_pool` logs
 each failed attempt as a warning. When the failure comes from the Databricks
 SDK, `procrastinate.contrib.lakebase.credentials` also logs which call failed.
 
+A failed open cleans up after itself, so the app can be opened again. A
+Databricks SDK call already running when opening failed still finishes in the
+background, which can delay the process exiting by up to the SDK's retry
+timeout.
+
 Errors the Databricks SDK does not retry, such as a wrong endpoint or missing
 permissions, are logged straight away. Transient errors, such as the workspace
 being unavailable, are retried by the SDK for up to its retry timeout (5

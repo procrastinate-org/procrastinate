@@ -388,3 +388,51 @@ async def test_listen_notify__listener_connection_uses_the_provider(
     assert listener_kwargs["sslmode"] == "verify-full"
     [thread_name] = fake_workspace.postgres.mint_thread_names
     assert thread_name.startswith("lakebase-credentials")
+
+
+async def test_open_async__failure_cleans_up_so_it_can_be_retried(
+    fake_workspace: FakeWorkspace,
+):
+    pools: list[Any] = []
+
+    class FailingFirstOpenPool(FakeAsyncPool):
+        closed = False
+
+        async def open(self, wait: bool = False) -> None:
+            # Like psycopg_pool, connection attempts resolve credentials first.
+            await self.init_kwargs["kwargs"]()
+            if len(pools) == 1:
+                raise TimeoutError("pool did not become ready")
+
+        async def close(self) -> None:
+            self.closed = True
+
+    def pool_factory(**kwargs: Any) -> FailingFirstOpenPool:
+        pool = FailingFirstOpenPool(**kwargs)
+        pools.append(pool)
+        return pool
+
+    connector = lakebase.LakebaseConnector(
+        endpoint=ENDPOINT, workspace_client=fake_workspace, pool_factory=pool_factory
+    )
+
+    with pytest.raises(TimeoutError, match="did not become ready"):
+        await connector.open_async()
+
+    # The half-opened pool is closed and dropped, and the credential thread
+    # it started has stopped.
+    assert pools[0].closed
+    with pytest.raises(exceptions.AppNotOpen):
+        _ = connector.pool
+    [credential_thread_id] = fake_workspace.postgres.mint_thread_ids
+    for _ in range(100):
+        if not any(t.ident == credential_thread_id for t in threading.enumerate()):
+            break
+        await asyncio.sleep(0.01)
+    else:
+        pytest.fail("credential thread still running after the failed open")
+
+    # Opening again starts from scratch.
+    await connector.open_async()
+    assert connector.pool is pools[1]
+    assert (await pools[1].init_kwargs["kwargs"]())["password"]

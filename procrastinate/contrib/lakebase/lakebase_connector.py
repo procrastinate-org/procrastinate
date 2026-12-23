@@ -144,6 +144,24 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
             self._credentials_executor, self.credential_provider
         )
 
+    async def open_async(
+        self, pool: psycopg_pool.AsyncConnectionPool | None = None
+    ) -> None:
+        try:
+            await super().open_async(pool)
+        except BaseException:
+            # A failed open is not followed by a close: clean up here, so the
+            # credential thread does not linger and opening can be retried.
+            try:
+                await self.close_async()
+            except Exception:
+                logger.warning(
+                    "Could not clean up after a failed Lakebase connector open",
+                    exc_info=True,
+                    extra={"action": "lakebase_open_cleanup_error"},
+                )
+            raise
+
     async def close_async(self) -> None:
         await super().close_async()
         # A Databricks SDK call already running on the credential thread is not
