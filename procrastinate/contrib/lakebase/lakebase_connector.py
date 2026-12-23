@@ -129,6 +129,10 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
         )
         super().__init__(kwargs=self.credential_provider, **kwargs)
         self._credentials_executor: concurrent.futures.ThreadPoolExecutor | None = None
+        # The parent stores its pool before waiting for it to open, so an
+        # overlapping open would return a pool that is not ready, and that a
+        # failed open then closes. Opens run one at a time instead.
+        self._open_lock = asyncio.Lock()
 
     async def _resolve_connection_kwargs(self) -> dict[str, Any]:
         # The provider makes blocking HTTP calls, so it runs off the event
@@ -147,29 +151,38 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
     async def open_async(
         self, pool: psycopg_pool.AsyncConnectionPool | None = None
     ) -> None:
-        try:
-            await super().open_async(pool)
-        except BaseException:
-            # A failed open is not followed by a close: clean up here, so the
-            # credential thread does not linger and opening can be retried.
+        async with self._open_lock:
             try:
-                await self.close_async()
-            except Exception:
-                logger.warning(
-                    "Could not clean up after a failed Lakebase connector open",
-                    exc_info=True,
-                    extra={"action": "lakebase_open_cleanup_error"},
-                )
-            raise
+                await super().open_async(pool)
+            except BaseException:
+                # A failed open is not followed by a close: clean up here, so
+                # the credential thread does not linger and opening can be
+                # retried. The open's own error is what the caller sees.
+                try:
+                    await self.close_async()
+                except Exception:
+                    logger.warning(
+                        "Could not clean up after a failed Lakebase connector open",
+                        exc_info=True,
+                        extra={"action": "lakebase_open_cleanup_error"},
+                    )
+                raise
 
     async def close_async(self) -> None:
-        await super().close_async()
-        # A Databricks SDK call already running on the credential thread is not
-        # interrupted: it finishes in the background, and reopening this
-        # connector may wait for it, as the provider serializes its calls.
-        if self._credentials_executor is not None:
-            self._credentials_executor.shutdown(wait=False)
-            self._credentials_executor = None
+        try:
+            await super().close_async()
+        finally:
+            # Even if closing the pool raised, drop the pool this connector
+            # created (a pool passed to open_async belongs to the caller) and
+            # stop the credential thread, so the connector can be opened again.
+            if not self._pool_externally_set:
+                self._async_pool = None
+            # A Databricks SDK call already running on the credential thread is
+            # not interrupted: it finishes in the background, and reopening
+            # this connector may wait for it, as the provider serializes calls.
+            if self._credentials_executor is not None:
+                self._credentials_executor.shutdown(wait=False)
+                self._credentials_executor = None
 
     async def _create_pool(
         self, pool_args: dict[str, Any]

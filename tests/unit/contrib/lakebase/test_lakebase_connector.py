@@ -436,3 +436,88 @@ async def test_open_async__failure_cleans_up_so_it_can_be_retried(
     await connector.open_async()
     assert connector.pool is pools[1]
     assert (await pools[1].init_kwargs["kwargs"]())["password"]
+
+
+async def test_open_async__overlapping_open_waits_for_the_first(
+    fake_workspace: FakeWorkspace,
+):
+    # The parent stores its pool before waiting for it to open. A second open
+    # must not return that pool early, or the first open's cleanup would
+    # close the pool the second caller is using.
+    pools: list[Any] = []
+    release_first_open = asyncio.Event()
+
+    class SlowFailingFirstOpenPool(FakeAsyncPool):
+        closed = False
+
+        async def open(self, wait: bool = False) -> None:
+            if len(pools) == 1:
+                await release_first_open.wait()
+                raise TimeoutError("pool did not become ready")
+
+        async def close(self) -> None:
+            self.closed = True
+
+    def pool_factory(**kwargs: Any) -> SlowFailingFirstOpenPool:
+        pool = SlowFailingFirstOpenPool(**kwargs)
+        pools.append(pool)
+        return pool
+
+    connector = lakebase.LakebaseConnector(
+        endpoint=ENDPOINT, workspace_client=fake_workspace, pool_factory=pool_factory
+    )
+
+    first = asyncio.create_task(connector.open_async())
+    await asyncio.sleep(0.01)  # the first open is now waiting for its pool
+    second = asyncio.create_task(connector.open_async())
+    await asyncio.sleep(0.01)
+    release_first_open.set()
+
+    with pytest.raises(TimeoutError):
+        await first
+    await second
+
+    assert connector.pool is pools[1]
+    assert not pools[1].closed
+
+
+async def test_open_async__cleanup_completes_when_closing_the_pool_fails(
+    fake_workspace: FakeWorkspace,
+):
+    pools: list[Any] = []
+
+    class FailingPool(FakeAsyncPool):
+        async def open(self, wait: bool = False) -> None:
+            await self.init_kwargs["kwargs"]()
+            if len(pools) == 1:
+                raise TimeoutError("pool did not become ready")
+
+        async def close(self) -> None:
+            if len(pools) == 1:
+                raise RuntimeError("close failed")
+
+    def pool_factory(**kwargs: Any) -> FailingPool:
+        pool = FailingPool(**kwargs)
+        pools.append(pool)
+        return pool
+
+    connector = lakebase.LakebaseConnector(
+        endpoint=ENDPOINT, workspace_client=fake_workspace, pool_factory=pool_factory
+    )
+
+    # The open's own error is what the caller sees.
+    with pytest.raises(TimeoutError, match="did not become ready"):
+        await connector.open_async()
+
+    with pytest.raises(exceptions.AppNotOpen):
+        _ = connector.pool
+    [credential_thread_id] = fake_workspace.postgres.mint_thread_ids
+    for _ in range(100):
+        if not any(t.ident == credential_thread_id for t in threading.enumerate()):
+            break
+        await asyncio.sleep(0.01)
+    else:
+        pytest.fail("credential thread still running after the failed cleanup")
+
+    await connector.open_async()
+    assert connector.pool is pools[1]
