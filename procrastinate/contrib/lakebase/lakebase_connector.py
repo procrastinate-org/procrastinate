@@ -27,15 +27,17 @@ LISTEN_RETRY_DELAY = 5.0  # seconds
 # has succeeded, PsycopgConnector reconnects dropped connections itself; those
 # reconnects are not counted.
 LISTEN_MAX_ATTEMPTS = 12
-# A listener connection that received notifications for at least this long
-# before failing was healthy: the failure count starts again from zero.
+# A listener connection that stayed subscribed (LISTEN succeeded, and its
+# keep-alive queries kept succeeding) for at least this long before failing
+# was healthy: the failure count starts again from zero. No notification needs
+# to arrive, since a quiet queue sends none.
 LISTEN_HEALTHY_DURATION = 60.0  # seconds
 monotonic = time.monotonic
 
 
 @dataclasses.dataclass
 class _ListenAttempt:
-    # Set once a listener connection has received notifications for
+    # Set once a listener connection has stayed subscribed for
     # LISTEN_HEALTHY_DURATION. Attempts that are slow to fail do not count.
     was_healthy: bool = False
 

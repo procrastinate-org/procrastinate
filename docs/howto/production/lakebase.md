@@ -96,8 +96,8 @@ seconds while the worker keeps polling for jobs. After 12 consecutive failed
 attempts it gives up and the worker stops, as it would with
 {py:class}`procrastinate.PsycopgConnector`. That takes about a minute when
 attempts fail straight away, and longer when each attempt waits for a timeout.
-A listener that has been receiving notifications for a minute starts the count
-again from zero. The limit applies to attempts that fail to connect or
+A listener connection that stays subscribed for a minute starts the count again
+from zero, whether or not any notification arrives in that time. The limit applies to attempts that fail to connect or
 subscribe: once `LISTEN` has succeeded, a dropped connection is reconnected
 straight away, as with {py:class}`procrastinate.PsycopgConnector`, and does not
 count.
