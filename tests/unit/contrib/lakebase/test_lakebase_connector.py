@@ -14,6 +14,12 @@ from procrastinate.contrib.lakebase import credentials, lakebase_connector
 from .conftest import ENDPOINT, HOST, FakeWorkspace
 
 
+async def yield_to_other_tasks() -> None:
+    # Let every ready task run until it blocks; no wall-clock delay.
+    for _ in range(10):
+        await asyncio.sleep(0)
+
+
 class FakeAsyncPool:
     def __init__(self, **kwargs: Any) -> None:
         self.init_kwargs = kwargs
@@ -445,6 +451,7 @@ async def test_open_async__overlapping_open_waits_for_the_first(
     # must not return that pool early, or the first open's cleanup would
     # close the pool the second caller is using.
     pools: list[Any] = []
+    entered_first_open = asyncio.Event()
     release_first_open = asyncio.Event()
 
     class SlowFailingFirstOpenPool(FakeAsyncPool):
@@ -452,6 +459,7 @@ async def test_open_async__overlapping_open_waits_for_the_first(
 
         async def open(self, wait: bool = False) -> None:
             if len(pools) == 1:
+                entered_first_open.set()
                 await release_first_open.wait()
                 raise TimeoutError("pool did not become ready")
 
@@ -468,9 +476,13 @@ async def test_open_async__overlapping_open_waits_for_the_first(
     )
 
     first = asyncio.create_task(connector.open_async())
-    await asyncio.sleep(0.01)  # the first open is now waiting for its pool
+    await asyncio.wait_for(entered_first_open.wait(), timeout=1)
     second = asyncio.create_task(connector.open_async())
-    await asyncio.sleep(0.01)
+    await yield_to_other_tasks()
+
+    # The second open is waiting for the first, and has not taken its pool.
+    assert not second.done()
+    assert len(pools) == 1
     release_first_open.set()
 
     with pytest.raises(TimeoutError):
@@ -521,3 +533,86 @@ async def test_open_async__cleanup_completes_when_closing_the_pool_fails(
 
     await connector.open_async()
     assert connector.pool is pools[1]
+
+
+async def test_close_async__waits_for_an_open_in_progress(
+    fake_workspace: FakeWorkspace,
+):
+    # A close during an open must not close the pool before the open returns
+    # it, or the open would report success with no pool.
+    pools: list[Any] = []
+    entered_open = asyncio.Event()
+    release_open = asyncio.Event()
+
+    class SlowOpenPool(FakeAsyncPool):
+        closed = False
+
+        async def open(self, wait: bool = False) -> None:
+            entered_open.set()
+            await release_open.wait()
+
+        async def close(self) -> None:
+            self.closed = True
+
+    def pool_factory(**kwargs: Any) -> SlowOpenPool:
+        pool = SlowOpenPool(**kwargs)
+        pools.append(pool)
+        return pool
+
+    connector = lakebase.LakebaseConnector(
+        endpoint=ENDPOINT, workspace_client=fake_workspace, pool_factory=pool_factory
+    )
+    opening = asyncio.create_task(connector.open_async())
+    await asyncio.wait_for(entered_open.wait(), timeout=1)
+    closing = asyncio.create_task(connector.close_async())
+    await yield_to_other_tasks()
+
+    assert not closing.done()
+    assert not pools[0].closed
+    release_open.set()
+    await opening
+    await closing
+
+    assert pools[0].closed
+    with pytest.raises(exceptions.AppNotOpen):
+        _ = connector.pool
+
+
+@pytest.mark.parametrize("close_fails", [False, True])
+def test_sync_open__failure_cleans_up_so_it_can_be_retried(
+    fake_workspace: FakeWorkspace, mocker, close_fails: bool
+):
+    pools: list[Any] = []
+
+    class FakeSyncPool:
+        check_connection = staticmethod(lambda connection: None)
+
+        def __init__(self, **kwargs: Any) -> None:
+            self.init_kwargs = kwargs
+            self.closed = False
+            pools.append(self)
+
+        def open(self, wait: bool = False) -> None:
+            self.init_kwargs["kwargs"]()  # psycopg_pool resolves credentials
+            if len(pools) == 1:
+                raise TimeoutError("pool did not become ready")
+
+        def close(self) -> None:
+            self.closed = True
+            if close_fails and len(pools) == 1:
+                raise RuntimeError("close failed")
+
+    mocker.patch("psycopg_pool.ConnectionPool", FakeSyncPool)
+    connector = lakebase.LakebaseConnector(
+        endpoint=ENDPOINT, workspace_client=fake_workspace
+    )
+    sync_connector = connector.get_sync_connector()
+
+    with pytest.raises(TimeoutError, match="did not become ready"):
+        sync_connector.open()
+
+    assert pools[0].closed
+    with pytest.raises(exceptions.AppNotOpen):
+        _ = sync_connector.pool  # type: ignore[attr-defined]
+    sync_connector.open()
+    assert sync_connector.pool is pools[1]  # type: ignore[attr-defined]

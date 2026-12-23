@@ -6,13 +6,14 @@ import contextvars
 import dataclasses
 import datetime
 import logging
+import threading
 import time
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
 import packaging.version
 
-from procrastinate import connector, psycopg_connector
+from procrastinate import connector, psycopg_connector, sync_psycopg_connector
 
 from . import credentials
 
@@ -130,9 +131,9 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
         super().__init__(kwargs=self.credential_provider, **kwargs)
         self._credentials_executor: concurrent.futures.ThreadPoolExecutor | None = None
         # The parent stores its pool before waiting for it to open, so an
-        # overlapping open would return a pool that is not ready, and that a
-        # failed open then closes. Opens run one at a time instead.
-        self._open_lock = asyncio.Lock()
+        # overlapping open or close would see a pool that is not ready (and
+        # that a failed open then closes). Opens and closes run one at a time.
+        self._lifecycle_lock = asyncio.Lock()
 
     async def _resolve_connection_kwargs(self) -> dict[str, Any]:
         # The provider makes blocking HTTP calls, so it runs off the event
@@ -151,7 +152,7 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
     async def open_async(
         self, pool: psycopg_pool.AsyncConnectionPool | None = None
     ) -> None:
-        async with self._open_lock:
+        async with self._lifecycle_lock:
             try:
                 await super().open_async(pool)
             except BaseException:
@@ -159,7 +160,7 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
                 # the credential thread does not linger and opening can be
                 # retried. The open's own error is what the caller sees.
                 try:
-                    await self.close_async()
+                    await self._close_unlocked()
                 except Exception:
                     logger.warning(
                         "Could not clean up after a failed Lakebase connector open",
@@ -169,6 +170,10 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
                 raise
 
     async def close_async(self) -> None:
+        async with self._lifecycle_lock:
+            await self._close_unlocked()
+
+    async def _close_unlocked(self) -> None:
         try:
             await super().close_async()
         finally:
@@ -183,6 +188,19 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
             if self._credentials_executor is not None:
                 self._credentials_executor.shutdown(wait=False)
                 self._credentials_executor = None
+
+    def get_sync_connector(self) -> connector.BaseConnector:
+        # As PsycopgConnector does, but with the same failed-open cleanup for
+        # apps opened synchronously.
+        if self._async_pool:
+            return self
+        if self._sync_connector is None:
+            self._sync_connector = _LakebaseSyncConnector(
+                json_dumps=self._json_dumps,
+                json_loads=self._json_loads,
+                **self._pool_args,
+            )
+        return self._sync_connector
 
     async def _create_pool(
         self, pool_args: dict[str, Any]
@@ -255,6 +273,42 @@ class LakebaseConnector(psycopg_connector.PsycopgConnector):
         finally:
             if attempt is not None and monotonic() - started >= LISTEN_HEALTHY_DURATION:
                 attempt.was_healthy = True
+
+
+class _LakebaseSyncConnector(sync_psycopg_connector.SyncPsycopgConnector):
+    """SyncPsycopgConnector that cleans up after a failed open."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self._lifecycle_lock = threading.Lock()
+
+    def open(self, pool: Any | None = None) -> None:
+        with self._lifecycle_lock:
+            try:
+                super().open(pool)
+            except BaseException:
+                # The parent stores its pool before waiting for it to open, and
+                # a later open would return that pool unopened: drop it.
+                try:
+                    self._close_unlocked()
+                except Exception:
+                    logger.warning(
+                        "Could not clean up after a failed Lakebase connector open",
+                        exc_info=True,
+                        extra={"action": "lakebase_open_cleanup_error"},
+                    )
+                raise
+
+    def close(self) -> None:
+        with self._lifecycle_lock:
+            self._close_unlocked()
+
+    def _close_unlocked(self) -> None:
+        try:
+            super().close()
+        finally:
+            if not self._pool_externally_set:
+                self._pool = None
 
 
 def _check_psycopg_pool_version(version: packaging.version.Version | None) -> None:
