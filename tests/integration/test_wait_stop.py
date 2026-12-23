@@ -5,7 +5,7 @@ import signal
 
 import pytest
 
-from procrastinate import app
+from procrastinate import app, jobs, utils
 from procrastinate import worker as worker_module
 
 from ..helpers import wait_or_fail
@@ -102,3 +102,55 @@ async def test_wait_for_activity_stop(psycopg_connector):
     worker.stop()
 
     await wait_or_fail(task, timeout=0.2)
+
+
+async def test_wait_for_activity_retried_job(psycopg_connector, mocker):
+    """
+    Testing that an idle worker runs a job retried by another worker without waiting
+    for the next poll
+    """
+    pg_app = app.App(connector=psycopg_connector)
+    job_manager = pg_app.job_manager
+
+    @pg_app.task
+    async def example_task():
+        pass
+
+    job_id = await example_task.defer_async()
+    other_worker_id = await job_manager.register_worker()
+    job = await job_manager.fetch_job(queues=None, worker_id=other_worker_id)
+    assert job and job.id == job_id
+
+    fetch_job = mocker.spy(job_manager, "fetch_job")
+
+    async def worker_is_idle():
+        # The worker found no job to run, and hears about the next ones.
+        while not (
+            fetch_job.spy_return_list == [None]
+            and await psycopg_connector.execute_query_all_async(
+                """
+                SELECT pid FROM pg_stat_activity
+                WHERE datname = current_database()
+                AND state = 'idle' AND starts_with(query, 'LISTEN ')
+                """
+            )
+        ):
+            await asyncio.sleep(0.01)
+
+    async def job_succeeded():
+        while await job_manager.get_job_status_async(job_id) != jobs.Status.SUCCEEDED:
+            await asyncio.sleep(0.01)
+
+    # The polling interval is far beyond the wait_or_fail timeout below, so the
+    # worker can only find the retried job through the notification.
+    worker = worker_module.Worker(app=pg_app, fetch_job_polling_interval=30)
+    task = asyncio.ensure_future(worker.run())
+    try:
+        await wait_or_fail(worker_is_idle(), timeout=5)
+
+        await job_manager.retry_job(job=job, retry_at=utils.utcnow())
+
+        await wait_or_fail(job_succeeded(), timeout=2)
+    finally:
+        worker.stop()
+        await wait_or_fail(task)
