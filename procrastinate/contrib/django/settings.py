@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     WORKER_DEFAULTS: WorkerOptions | None = None
     PERIODIC_DEFAULTS: dict[str, str] | None = None
     ON_APP_READY: str | None = None
+    JSON_DUMPS: str | None = None
+    JSON_LOADS: str | None = None
     READONLY_MODELS: bool = True
 
 

@@ -105,6 +105,10 @@ class PsycopgConnector(connector.BaseAsyncConnector):
         self._pool_externally_set: bool = False
         self._json_loads = json_loads
         self._json_dumps = json_dumps
+        # Public attributes of BaseConnector: the CLI reads ``json_loads`` to parse
+        # the arguments of ``procrastinate defer``.
+        self.json_loads = json_loads
+        self.json_dumps = json_dumps
         self._pool_args = kwargs
         self._sync_connector: connector.BaseConnector | None = None
 

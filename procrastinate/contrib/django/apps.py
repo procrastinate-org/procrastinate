@@ -35,8 +35,16 @@ def get_import_paths() -> Iterable[str]:
 
 
 def create_app(blueprint: procrastinate.Blueprint) -> procrastinate.App:
+    json_dumps_path = settings.settings.JSON_DUMPS
+    json_loads_path = settings.settings.JSON_LOADS
     connector = django_connector.DjangoConnector(
         alias=settings.settings.DATABASE_ALIAS,
+        json_dumps=(
+            module_loading.import_string(json_dumps_path) if json_dumps_path else None
+        ),
+        json_loads=(
+            module_loading.import_string(json_loads_path) if json_loads_path else None
+        ),
     )
     app = db_cleanup.DjangoApp(
         connector=connector,

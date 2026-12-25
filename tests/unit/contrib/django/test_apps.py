@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 from procrastinate import blueprints
 from procrastinate.contrib.django import apps
 
@@ -44,3 +46,27 @@ def test_create_app__on_app_ready(settings):
     app = apps.create_app(blueprint=blueprints.Blueprint())
 
     assert app.foo == "bar"
+
+
+def json_dumps(obj):
+    return json.dumps(obj)
+
+
+def json_loads(value):
+    return json.loads(value)
+
+
+def test_create_app__json_functions(settings):
+    settings.PROCRASTINATE_JSON_DUMPS = "tests.unit.contrib.django.test_apps.json_dumps"
+    settings.PROCRASTINATE_JSON_LOADS = "tests.unit.contrib.django.test_apps.json_loads"
+    app = apps.create_app(blueprint=blueprints.Blueprint())
+
+    assert app.connector.json_dumps is json_dumps
+    assert app.connector.json_loads is json_loads
+
+
+def test_create_app__json_functions__default():
+    app = apps.create_app(blueprint=blueprints.Blueprint())
+
+    assert app.connector.json_dumps is None
+    assert app.connector.json_loads is None

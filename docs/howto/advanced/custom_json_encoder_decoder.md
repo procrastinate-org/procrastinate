@@ -42,6 +42,10 @@ In this example the custom JSON dumps and loads functions are based on the stand
 `object_hook` for serializing and deserializing `datetime` objects, respectively.
 (See the [Python 3 json documentation] for more detail.)
 
+If you use the Django integration, provide these functions through the
+`PROCRASTINATE_JSON_DUMPS` and `PROCRASTINATE_JSON_LOADS` settings instead (see
+{doc}`../django/settings`).
+
 This mechanism even makes it possible to use a different JSON implementation than
 `json`, such as [UltraJSON] for example.
 
