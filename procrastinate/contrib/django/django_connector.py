@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Generator, Iterable
+from collections.abc import Callable, Generator, Iterable
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -57,8 +57,32 @@ class DjangoConnector(connector.BaseAsyncConnector):
     automatically configured when using the Django app.
     """
 
-    def __init__(self, alias: str = "default") -> None:
+    def __init__(
+        self,
+        alias: str = "default",
+        *,
+        json_dumps: Callable | None = None,
+        json_loads: Callable | None = None,
+    ) -> None:
+        """
+        ``json_dumps`` and ``json_loads`` are also passed to the connector returned
+        by ``get_worker_connector``.
+
+        Parameters
+        ----------
+        alias :
+            Alias of the Django database to use.
+        json_dumps :
+            A function to serialize JSON objects to a string. If not provided,
+            JSON objects will be serialized using the default JSON serializer of
+            the database driver.
+        json_loads :
+            A function to deserialize JSON objects from a string. If not provided,
+            JSON values are returned as provided by the Django connection.
+        """
         self.alias = alias
+        self.json_dumps = json_dumps
+        self.json_loads = json_loads
 
     def get_sync_connector(self) -> connector.BaseConnector:
         return self
@@ -104,6 +128,26 @@ class DjangoConnector(connector.BaseAsyncConnector):
             query=query, **arguments
         )
 
+    @contextlib.contextmanager
+    def _get_cursor(self) -> Generator[Any]:
+        with self.connection.cursor() as cursor:
+            if self.json_loads:
+                # Django disables jsonb decoding on its connections, because
+                # JSONField expects to receive a string. Consequently, the loads
+                # function must be registered on our cursor only, never on the
+                # connection, which is shared with the ORM.
+                if is_psycopg3:
+                    from psycopg.types.json import set_json_loads
+
+                    set_json_loads(loads=self.json_loads, context=cursor.cursor)
+                else:
+                    from psycopg2.extras import register_default_jsonb
+
+                    register_default_jsonb(
+                        conn_or_curs=cursor.cursor, loads=self.json_loads
+                    )
+            yield cursor
+
     def _dictfetch(self, cursor: Any):
         "Return all rows from a cursor as a dict"
         columns = [col[0] for col in cursor.description]
@@ -111,7 +155,7 @@ class DjangoConnector(connector.BaseAsyncConnector):
 
     def _wrap_value(self, value: Any) -> Any:
         if isinstance(value, dict):
-            return Jsonb(value)
+            return Jsonb(value, dumps=self.json_dumps)
         elif isinstance(value, list):
             return [self._wrap_value(item) for item in value]
         elif isinstance(value, tuple):
@@ -124,14 +168,14 @@ class DjangoConnector(connector.BaseAsyncConnector):
 
     @wrap_exceptions()
     def execute_query(self, query: LiteralString, **arguments: Any) -> None:
-        with self.connection.cursor() as cursor:
+        with self._get_cursor() as cursor:
             cursor.execute(query, self._wrap_json(arguments))
 
     @wrap_exceptions()
     def execute_query_one(
         self, query: LiteralString, **arguments: Any
     ) -> dict[str, Any]:
-        with self.connection.cursor() as cursor:
+        with self._get_cursor() as cursor:
             cursor.execute(query, self._wrap_json(arguments))
             return next(self._dictfetch(cursor))
 
@@ -139,7 +183,7 @@ class DjangoConnector(connector.BaseAsyncConnector):
     def execute_query_all(
         self, query: LiteralString, **arguments: Any
     ) -> list[dict[str, Any]]:
-        with self.connection.cursor() as cursor:
+        with self._get_cursor() as cursor:
             cursor.execute(query, self._wrap_json(arguments))
             return list(self._dictfetch(cursor))
 
@@ -170,12 +214,18 @@ class DjangoConnector(connector.BaseAsyncConnector):
             from procrastinate import psycopg_connector
 
             return psycopg_connector.PsycopgConnector(
-                kwargs=utils.connector_params(alias)
+                json_dumps=self.json_dumps,
+                json_loads=self.json_loads,
+                kwargs=utils.connector_params(alias),
             )
         if utils.package_is_installed("aiopg"):
             from procrastinate.contrib.aiopg import aiopg_connector
 
-            return aiopg_connector.AiopgConnector(**utils.connector_params(alias))
+            return aiopg_connector.AiopgConnector(
+                json_dumps=self.json_dumps,
+                json_loads=self.json_loads,
+                **utils.connector_params(alias),
+            )
 
         raise django_exceptions.ImproperlyConfigured(
             "You must install either psycopg(3) or aiopg to use "
