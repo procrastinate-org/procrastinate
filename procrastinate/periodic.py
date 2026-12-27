@@ -13,7 +13,7 @@ import attr
 import croniter
 from typing_extensions import ParamSpec, TypeVar, Unpack
 
-from procrastinate import exceptions, tasks
+from procrastinate import exceptions, tasks, utils
 
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -150,8 +150,10 @@ class PeriodicDeferrer:
             return
 
         while True:
+            utils.raise_if_cancelling()
             now = time.time()
             await self.defer_jobs(jobs_to_defer=self.get_previous_tasks(at=now))
+            utils.raise_if_cancelling()
             await self.wait(next_tick=self.get_next_tick(at=now))
 
     def get_next_tick(self, at: float):
@@ -221,6 +223,7 @@ class PeriodicDeferrer:
         from deferring the same task for the same scheduled time multiple times.
         """
         for periodic_task, timestamp in jobs_to_defer:
+            utils.raise_if_cancelling()
             task = periodic_task.task
             periodic_id = periodic_task.periodic_id
             configure_kwargs = periodic_task.configure_kwargs

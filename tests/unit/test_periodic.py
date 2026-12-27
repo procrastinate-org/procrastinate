@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import datetime
 import itertools
 import zoneinfo
@@ -408,3 +409,68 @@ async def test_defer_jobs_queueing_lock(periodic_deferrer, task, caplog):
         "periodic_task_deferred",
         "skip_periodic_task_queueing_lock",
     ]
+
+
+async def test_worker_exits_when_cancellation_swallowed_in_defer_jobs(task, mocker):
+    registry = periodic.PeriodicRegistry()
+    registry.register_task(
+        task=task, cron="* * * * *", periodic_id="", configure_kwargs={}
+    )
+    deferrer = periodic.PeriodicDeferrer(registry=registry)
+
+    async def fail_on_wait(next_tick):
+        raise AssertionError("wait should not be called after swallowed cancellation")
+
+    wait_mock = mocker.patch.object(deferrer, "wait", side_effect=fail_on_wait)
+
+    async def swallow_cancellation(jobs_to_defer):
+        current = asyncio.current_task()
+        assert current is not None
+        current.cancel()
+        try:
+            await asyncio.sleep(0)
+        except asyncio.CancelledError:
+            pass
+
+    mocker.patch.object(deferrer, "defer_jobs", side_effect=swallow_cancellation)
+
+    worker_task = asyncio.create_task(deferrer.worker())
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(worker_task, timeout=1)
+
+    wait_mock.assert_not_called()
+
+
+async def test_defer_jobs_stops_when_cancellation_swallowed(
+    periodic_deferrer, task, connector, mocker
+):
+    pt1 = periodic.PeriodicTask(
+        task=task, cron="* * * * *", periodic_id="foo", configure_kwargs={}
+    )
+    pt2 = periodic.PeriodicTask(
+        task=task, cron="* * * * *", periodic_id="bar", configure_kwargs={}
+    )
+
+    original_defer = connector.defer_periodic_job_one
+
+    async def defer_and_swallow_cancellation(**kwargs):
+        result = await original_defer(**kwargs)
+        current = asyncio.current_task()
+        assert current is not None
+        current.cancel()
+        try:
+            await asyncio.sleep(0)
+        except asyncio.CancelledError:
+            pass
+        return result
+
+    mocker.patch.object(
+        connector,
+        "defer_periodic_job_one",
+        side_effect=defer_and_swallow_cancellation,
+    )
+
+    with pytest.raises(asyncio.CancelledError):
+        await periodic_deferrer.defer_jobs([(pt1, 1), (pt2, 2)])
+
+    assert len(connector.queries) == 1
