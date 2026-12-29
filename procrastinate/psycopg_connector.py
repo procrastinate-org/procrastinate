@@ -337,8 +337,10 @@ class PsycopgConnector(connector.BaseAsyncConnector):
             conninfo = self.pool.conninfo  # pyright: ignore[reportAssignmentType]
             kwargs = self.pool.kwargs  # pyright: ignore[reportAssignmentType]
 
+        # LISTEN needs autocommit regardless of the pool's transaction mode.
+        listener_kwargs: dict[str, Any] = {**kwargs, "autocommit": True}
         async with await self.pool.connection_class.connect(
-            conninfo, **kwargs, autocommit=True
+            conninfo, **listener_kwargs
         ) as connection:
             if configure:
                 await configure(connection)
