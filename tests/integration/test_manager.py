@@ -457,6 +457,25 @@ async def test_get_stalled_jobs_by_heartbeat__pruned_worker(
     assert result == [pruned_job]
 
 
+@pytest.mark.parametrize("by_started", [False, True])
+async def test_stalled_job_keeps_abort_request(
+    pg_job_manager, fetched_job_factory, by_started
+):
+    job = await fetched_job_factory()
+    await pg_job_manager.cancel_job_by_id_async(job.id, abort=True)
+
+    if by_started:
+        with pytest.warns(DeprecationWarning, match="nb_seconds"):
+            stalled = await pg_job_manager.get_stalled_jobs(nb_seconds=0)
+    else:
+        await pg_job_manager.unregister_worker(job.worker_id)
+        stalled = await pg_job_manager.get_stalled_jobs()
+
+    (result,) = stalled
+    assert result.id == job.id
+    assert result.abort_requested is True
+
+
 async def test_register_and_unregister_worker(pg_job_manager, psycopg_connector):
     before = await psycopg_connector.execute_query_one_async(
         "SELECT clock_timestamp() AS now"
