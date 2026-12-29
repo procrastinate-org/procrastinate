@@ -136,6 +136,14 @@ class InMemoryConnector(connector.BaseAsyncConnector):
     # End of BaseConnector methods
 
     async def defer_jobs_all(self, jobs: list[types.JobToDefer]) -> list[JobRow]:
+        return await self._defer_jobs(jobs)
+
+    async def _defer_jobs(
+        self,
+        jobs: list[types.JobToDefer],
+        *,
+        periodic_defer: tuple[tuple[str, str], int] | None = None,
+    ) -> list[JobRow]:
         # We check the queueing locks upfront so that no job is inserted into
         # the queue if the constraint is violated (simulating a database
         # rollback).
@@ -166,6 +174,11 @@ class InMemoryConnector(connector.BaseAsyncConnector):
                 constraint_name=manager.QUEUEING_LOCK_CONSTRAINT,
                 queueing_lock=duplicate,
             )
+
+        # Record the successful reservation before the first notification.
+        if periodic_defer is not None:
+            key, timestamp = periodic_defer
+            self.periodic_defers[key] = timestamp
 
         job_rows = []
         for job in jobs:
@@ -214,25 +227,21 @@ class InMemoryConnector(connector.BaseAsyncConnector):
         queueing_lock: str | None,
         periodic_id: str,
     ) -> JobRow:
-        # If the periodic task has already been deferred for this timestamp
-        if self.periodic_defers.get((task_name, periodic_id)) == defer_timestamp:
+        key = (task_name, periodic_id)
+        if self.periodic_defers.get(key) == defer_timestamp:
             return {"id": None}
 
-        self.periodic_defers[(task_name, periodic_id)] = defer_timestamp
-        job_rows = await self.defer_jobs_all(
-            [
-                types.JobToDefer(
-                    queue_name=queue,
-                    task_name=task_name,
-                    priority=priority,
-                    lock=lock,
-                    lock_mode=lock_mode,
-                    queueing_lock=queueing_lock,
-                    args=args,
-                    scheduled_at=None,
-                )
-            ]
+        job = types.JobToDefer(
+            queue_name=queue,
+            task_name=task_name,
+            priority=priority,
+            lock=lock,
+            lock_mode=lock_mode,
+            queueing_lock=queueing_lock,
+            args=args,
+            scheduled_at=None,
         )
+        job_rows = await self._defer_jobs([job], periodic_defer=(key, defer_timestamp))
         return job_rows[0]
 
     @property
