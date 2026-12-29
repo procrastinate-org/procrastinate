@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import datetime
 import warnings
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from typing import TypeAlias, overload
 
 import attr
@@ -196,11 +196,13 @@ class RetryStrategy(BaseRetryStrategy):
     ) -> RetryDecision | None:
         if self.max_attempts and job.attempts >= self.max_attempts:
             return None
-        # isinstance's 2nd param must be a tuple, not an arbitrary iterable
-        if self.retry_exceptions and not isinstance(
-            exception, tuple(self.retry_exceptions)
-        ):
-            return None
+        if self.retry_exceptions:
+            exception_types = tuple(self.retry_exceptions)
+            # An empty iterator is a match-none filter, unlike an empty collection.
+            if exception_types and isinstance(self.retry_exceptions, Iterator):
+                self.retry_exceptions = exception_types
+            if not isinstance(exception, exception_types):
+                return None
         wait: int = self.wait
         wait += self.linear_wait * job.attempts
         wait += self.exponential_wait ** (job.attempts + 1)

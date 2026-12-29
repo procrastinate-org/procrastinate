@@ -112,6 +112,26 @@ def test_retry_exception(mocker):
     assert isinstance(retry_decision, RetryDecision)
 
 
+def test_retry_exceptions_iterator_is_reusable(mocker):
+    strategy = retry_module.RetryStrategy(retry_exceptions=iter([ValueError, KeyError]))
+    job = mocker.Mock(attempts=0)
+
+    assert strategy.get_retry_decision(exception=TypeError(), job=job) is None
+    for attempt, error in enumerate([ValueError(), KeyError()]):
+        job.attempts = attempt
+        assert isinstance(
+            strategy.get_retry_decision(exception=error, job=job), RetryDecision
+        )
+    assert strategy.get_retry_decision(exception=TypeError(), job=job) is None
+
+
+def test_empty_retry_exceptions_iterator_matches_nothing(mocker):
+    strategy = retry_module.RetryStrategy(retry_exceptions=iter(()))
+    job = mocker.Mock(attempts=0)
+
+    assert strategy.get_retry_decision(exception=ValueError(), job=job) is None
+
+
 def test_non_retry_exception(mocker):
     strategy = retry_module.RetryStrategy(retry_exceptions=[ValueError])
     job_mock = mocker.Mock(attempts=0)
