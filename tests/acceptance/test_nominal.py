@@ -12,44 +12,47 @@ import pytest
 
 class RunningWorker(Protocol):
     def __call__(
-        self, *args: str, name: str = "worker", app: str = "app"
+        self, *args: str, name: str = "worker", app: str = "app", one_shot: bool = False
     ) -> subprocess.Popen[str]: ...
 
 
 class Worker(Protocol):
-    def __call__(
-        self, *args: str, sleep: int = 1, app: str = "app"
-    ) -> tuple[str, str]: ...
+    def __call__(self, *args: str, app: str = "app") -> tuple[str, str]: ...
 
 
 @pytest.fixture
 def worker(running_worker) -> Worker:
-    def func(*queues, sleep=1, app="app"):
-        process = running_worker(*queues, app=app)
-        time.sleep(sleep)
-        process.send_signal(signal.SIGINT)
-        return process.communicate()
+    def func(*queues, app="app"):
+        # These jobs are already queued. Let the worker drain them, even if
+        # starting the interpreter takes longer than processing the jobs.
+        process = running_worker(*queues, app=app, one_shot=True)
+        stdout, stderr = process.communicate(timeout=30)
+        assert process.returncode == 0, stderr
+        return stdout, stderr
 
     return func
 
 
 @pytest.fixture
 def running_worker(process_env) -> Iterator[RunningWorker]:
-    # Workers only exit on a signal, so a test failing before it stops the ones it
+    # Long-running workers need a signal, so a test failing before it stops the ones it
     # started would leave them running. Popen's own context manager closes the pipes
     # and waits, which would hang here, so a kill is registered to unwind first.
     with contextlib.ExitStack() as stack:
 
-        def func(*queues, name="worker", app="app"):
+        def func(*queues, name="worker", app="app", one_shot=False):
+            command = [
+                "procrastinate",
+                "-vvv",
+                "worker",
+                f"--name={name}",
+                "--queues",
+                ",".join(queues),
+            ]
+            if one_shot:
+                command.append("--one-shot")
             process = subprocess.Popen(
-                [
-                    "procrastinate",
-                    "-vvv",
-                    "worker",
-                    f"--name={name}",
-                    "--queues",
-                    ",".join(queues),
-                ],
+                command,
                 env=process_env(app=app),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -87,7 +90,7 @@ def test_nominal(defer, worker, app):
     assert stdout.strip() == "20"
 
     defer("two_fails")
-    stdout, stderr = worker(app=app, sleep=1.5)
+    stdout, stderr = worker(app=app)
     print(stdout, stderr)
     assert "Print something to stdout" in stdout
     assert stderr.count("ValueError: This should fail") == 2
@@ -235,13 +238,12 @@ def test_queueing_lock(defer, running_worker):
     )
 
 
-def test_periodic_deferrer(worker: Worker):
-    # We're launching a worker that executes a periodic task every second, and
-    # letting it run for 2.5 s. It should execute the task 3 times, and print to stdout:
-    # 0 <priority> <timestamp>
-    # 1 <priority> <timestamp + 1>
-    # 2 <priority> <timestamp + 2>  (this one won't always be there)
-    stdout, stderr = worker(app="cron_app", sleep=3)
+def test_periodic_deferrer(running_worker: RunningWorker, sync_psycopg_connector):
+    # A periodic worker must stay alive until the deferrer produces two ticks.
+    process = running_worker(app="cron_app")
+    wait_for_jobs(sync_psycopg_connector, status="succeeded", count=2)
+    process.send_signal(signal.SIGINT)
+    stdout, stderr = process.communicate(timeout=10)
     # This won't be visible unless the test fails
     print(stdout)
     print(stderr)
