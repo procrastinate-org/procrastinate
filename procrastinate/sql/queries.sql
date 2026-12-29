@@ -24,7 +24,7 @@ SELECT id, status, task_name, priority, lock, lock_mode, queueing_lock, args, sc
 -- select_stalled_jobs_by_started --
 -- Get running jobs that started more than a given time ago
 SELECT job.id, status, task_name, priority, lock, lock_mode, queueing_lock,
-       args, scheduled_at, queue_name, attempts, worker_id,
+       args, scheduled_at, queue_name, attempts, abort_requested, worker_id,
        MAX(event.at) AS started_at
     FROM procrastinate_jobs job
     JOIN procrastinate_events event
@@ -44,7 +44,7 @@ WITH stalled_workers AS (
     WHERE last_heartbeat < NOW() - (%(seconds_since_heartbeat)s || ' SECOND')::INTERVAL
 )
 SELECT job.id, status, task_name, priority, lock, lock_mode, queueing_lock,
-       args, scheduled_at, queue_name, attempts, job.worker_id
+       args, scheduled_at, queue_name, attempts, abort_requested, job.worker_id
   FROM procrastinate_jobs job
  LEFT JOIN stalled_workers sw ON sw.id = job.worker_id
  WHERE job.status = 'doing'
