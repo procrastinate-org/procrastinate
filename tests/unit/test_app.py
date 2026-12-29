@@ -88,6 +88,23 @@ async def test_app_run_worker_async(app: app_module.App):
     assert result == [1]
 
 
+async def test_worker_reuses_queue_iterator_across_fetches(app: app_module.App):
+    processed = []
+
+    @app.task
+    async def record(value):
+        processed.append(value)
+
+    for queue in ("other", "first", "second"):
+        await record.configure(queue=queue).defer_async(value=queue)
+
+    await app.run_worker_async(queues=iter(["first", "second"]), wait=False)
+
+    assert processed == ["first", "second"]
+    (pending,) = await app.job_manager.list_jobs_async(status="todo")
+    assert pending.queue == "other"
+
+
 async def test_app_run_worker_async_cancel(app: app_module.App):
     result = []
 
