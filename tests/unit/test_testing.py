@@ -95,6 +95,33 @@ async def test_defer_one_job(connector: testing.InMemoryConnector):
     assert connector.jobs[1] == jobs[0]
 
 
+async def test_periodic_reservation_survives_failed_notification(
+    connector: testing.InMemoryConnector,
+):
+    async def notify(**kwargs):
+        raise exceptions.UniqueViolation("notification failed", constraint_name="test")
+
+    await connector.open_async()
+    await connector.listen_notify(notify, ["procrastinate_any_queue_v1"])
+    kwargs = {
+        "queue": "default",
+        "task_name": "periodic",
+        "priority": 0,
+        "args": {},
+        "defer_timestamp": 100,
+        "lock": None,
+        "lock_mode": "ordered",
+        "queueing_lock": None,
+        "periodic_id": "",
+    }
+
+    with pytest.raises(exceptions.UniqueViolation, match="notification failed"):
+        await connector.defer_periodic_job_one(**kwargs)
+
+    assert await connector.defer_periodic_job_one(**kwargs) == {"id": None}
+    assert len(connector.jobs) == 1
+
+
 async def test_defer_one_job_multiple_times(connector: testing.InMemoryConnector):
     await connector.defer_jobs_all(
         [

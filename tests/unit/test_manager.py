@@ -538,6 +538,29 @@ async def test_defer_periodic_job_unique_violation(configure):
         )
 
 
+@pytest.mark.parametrize("first_periodic_id", ["", "other"])
+async def test_periodic_job_can_retry_timestamp_after_queueing_conflict(
+    configure, job_manager, first_periodic_id
+):
+    async def defer(timestamp, periodic_id=""):
+        deferrer = configure(
+            queueing_lock="daily", task_kwargs={"timestamp": timestamp}
+        )
+        return await job_manager.defer_periodic_job(
+            job=deferrer.job, periodic_id=periodic_id, defer_timestamp=timestamp
+        )
+
+    first = await defer(100, first_periodic_id)
+    with pytest.raises(exceptions.AlreadyEnqueued):
+        await defer(200)
+
+    # The failed insert must not replace the last successful timestamp.
+    assert await defer(100, first_periodic_id) is None
+    await job_manager.cancel_job_by_id_async(first)
+    assert await defer(200) is not None
+    assert await defer(200) is None
+
+
 async def test_defer_periodic_job_wrong_timestamp(configure):
     deferrer = configure(
         queueing_lock="bla",
