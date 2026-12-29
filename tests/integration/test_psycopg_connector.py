@@ -217,6 +217,20 @@ async def test_listen_notify(psycopg_connector):
         task.cancel()
 
 
+@pytest.mark.parametrize("autocommit", [False, True])
+async def test_listener_always_uses_autocommit(psycopg_connector_factory, autocommit):
+    options = {"autocommit": autocommit, "application_name": "test-listener"}
+    connector = await psycopg_connector_factory(kwargs=options)
+
+    async with connector._get_standalone_connection() as connection:
+        assert connection.autocommit is True
+        assert connection.info.parameter_status("application_name") == "test-listener"
+
+    assert options["autocommit"] is autocommit
+    async with connector.pool.connection() as pooled:
+        assert pooled.autocommit is autocommit
+
+
 async def test_get_standalone_connection_applies_configure(psycopg_connector_factory):
     async def configure(connection):
         connection.attr = "value"
