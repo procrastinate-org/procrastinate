@@ -52,7 +52,8 @@ class Worker:
         worker_middleware: list[middleware.WorkerMiddleware] | None = None,
     ):
         self.app = app
-        self.queues = queues
+        # Logging, listening and fetching all iterate over the same queues.
+        self.queues = list(queues) if queues is not None else None
         self.worker_name = name
         self.concurrency = concurrency
         self.wait = wait
